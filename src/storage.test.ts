@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { createStarterState, isGenericStarterPlan } from './seed/starterState'
 import {
+  applyForeignProgram,
   getExercisesForDate,
   getPlanForDate,
   isPlaceholderWorkout,
   lastSameWeekdayLog,
+  mergeWeeklyArchives,
   parseAppState,
   preferExistingProgram,
+  previousWeekArchive,
   rebuildProgramFromHistory,
   recoverOverwrittenProgram,
+  restoreFromWeeklyArchive,
+  type WeeklyArchiveEntry,
 } from './storage'
 import { hasCustomPlans, isUnnamedPlan } from './seed/starterState'
 import type { AppState, DayLog, ExerciseTemplate, WorkoutPlan } from './types'
@@ -332,5 +337,48 @@ describe('eelmise nädala kava, mitte näidise Tõmme', () => {
       'Lat-tõmme kitsas',
       'Seljatoe rida',
     ])
+  })
+
+  it('taastab eelmise nädala kava arhiivist ja jätab logid alles', () => {
+    const starter = createStarterState()
+    const oldPlans = [plan('mine', 'Tõmme', [ex('a', 'Kangi rida'), ex('b', 'Face pull')])]
+    const currentPlans = [plan('hand', 'Tõmme', [ex('x', 'Uus rida'), ex('y', 'Uus curl')])]
+    const archive: WeeklyArchiveEntry = {
+      weekStart: '2026-11-16',
+      savedAt: '2026-11-22T10:00:00.000Z',
+      label: '16. nov – 22. nov 2026',
+      plans: oldPlans,
+      weeks: starter.weeks,
+      useRotatingWeeks: false,
+      cycleStartDate: starter.cycleStartDate,
+    }
+    const state: AppState = {
+      ...starter,
+      plans: currentPlans,
+      logs: {
+        '2026-11-30': log('2026-11-30', 'hand', ['x']),
+      },
+    }
+    const restored = restoreFromWeeklyArchive(state, '2026-11-16', [archive])
+    expect(restored.plans[0]?.exercises.map((item) => item.name)).toEqual(['Kangi rida', 'Face pull'])
+    expect(restored.logs['2026-11-30']?.planId).toBe('hand')
+    expect(previousWeekArchive([archive], '2026-11-30')?.weekStart).toBe('2026-11-16')
+    expect(mergeWeeklyArchives([archive], [archive])).toHaveLength(1)
+  })
+
+  it('võtab teise kasutaja kava, logid jäävad', () => {
+    const starter = createStarterState()
+    const ardo: AppState = {
+      ...starter,
+      plans: [plan('ardo-pull', 'Tõmme', [ex('a', 'Kangi rida'), ex('b', 'Face pull')])],
+    }
+    const argo: AppState = {
+      ...starter,
+      plans: [plan('hand', 'Tõmme', [ex('x', 'Uus rida')])],
+      logs: { '2026-11-30': log('2026-11-30', 'hand', ['x']) },
+    }
+    const next = applyForeignProgram(argo, ardo)
+    expect(next.plans[0]?.exercises.map((item) => item.name)).toEqual(['Kangi rida', 'Face pull'])
+    expect(next.logs['2026-11-30']?.exercises[0]?.exerciseId).toBe('x')
   })
 })

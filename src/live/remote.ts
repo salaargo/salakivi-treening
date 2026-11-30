@@ -95,7 +95,15 @@ export function snapshotIsAhead(
   if (
     incomingSession.flow === 'sauna' &&
     localFlow !== 'sauna' &&
-    !allExercisesDone(incomingSession.log, incomingSession.exercises)
+    !allExercisesDone(incomingSession.log, incomingSession.exercises) &&
+    !incomingSession.log.finishedAt
+  ) {
+    return false
+  }
+  if (
+    localFlow === 'sauna' &&
+    incomingSession.flow !== 'sauna' &&
+    incomingSession.flow !== 'idle'
   ) {
     return false
   }

@@ -43,7 +43,7 @@ salakivi-treening/
 
 See loob tabeli `user_app_state`, näidiskava (`program_template`), kasutajate nimekirja (`profiles`, sh nimi) ja reeglid (RLS), et iga kasutaja näeb **ainult oma** treeninguandmeid. Admin (Argo) näeb Seadetes registreerunud kasutajaid ja saab neile näidiskava anda.
 
-Kui äpp juba töötab: käivita **`supabase/migration_admin.sql`**, siis **`supabase/migration_names.sql`**, kellasünki jaoks **`supabase/migration_live.sql`**, Apple Watchi lühikese lingi jaoks **`supabase/migration_watch_pair.sql`**.
+Kui äpp juba töötab: käivita **`supabase/migration_admin.sql`**, siis **`supabase/migration_names.sql`**, kellasünki jaoks **`supabase/migration_live.sql`**, Apple Watchi lühikese lingi jaoks **`supabase/migration_watch_pair.sql`**, kava kopeerimiseks Ardo pealt **`supabase/migration_archive_copy.sql`**.
 
 ### 1.3 Võtmed
 
@@ -59,7 +59,7 @@ Kui äpp juba töötab: käivita **`supabase/migration_admin.sql`**, siis **`sup
    - avab äpi → **Loo konto** (nimi + e-post + parool min 6 tähemärki), või
    - saad kutsuda: **Authentication** → **Users** → **Add user** (nimi saab hiljem Seadetes lisada)
 
-Olemasolevale kasutajale saab admin Seadetes anda näidiskava nupuga **Anna näidiskava** (ei pea kontot kustutama). Uue projekti korral käivita `supabase/schema.sql`; juba töötava projekti täiendused: `supabase/migration_admin.sql` ja `supabase/migration_names.sql`.
+Olemasolevale kasutajale saab admin Seadetes anda näidiskava nupuga **Anna näidiskava** (ei pea kontot kustutama). Teise kasutaja päris kava võtmiseks: käivita `supabase/migration_archive_copy.sql`, siis Seaded → **Võta kava endale**. Uue projekti korral käivita `supabase/schema.sql`; juba töötava projekti täiendused: `supabase/migration_admin.sql` ja `supabase/migration_names.sql`.
 
 Soovi korral lülita välja e-posti kinnitamine (väike grupp):
 **Authentication** → **Providers** → Email → **Confirm email** = OFF.

@@ -748,6 +748,7 @@ export function WorkoutScreen({
   }
 
   const dayLog = log
+  const workoutHasWork = completedSetCount(dayLog) > 0
 
   function toggleSelect(index: number) {
     const exercise = liveExercises[index]
@@ -771,6 +772,7 @@ export function WorkoutScreen({
   function beginSelected() {
     let nextSelected = openSelectedFromLog()
     if (nextSelected.length === 0) {
+      if (workoutHasWork) return
       const next = remainingExercises[0]
       if (!next) return
       nextSelected = [next.index]
@@ -785,6 +787,7 @@ export function WorkoutScreen({
   function beginAndStartFromWatch(): boolean {
     let nextSelected = openSelectedFromLog()
     if (nextSelected.length === 0) {
+      if (workoutHasWork) return false
       const next = remainingExercises[0]
       if (!next) return false
       nextSelected = [next.index]
@@ -795,6 +798,14 @@ export function WorkoutScreen({
     recordStart()
     setFlow('active')
     return true
+  }
+
+  function finishDay() {
+    bumpSessionRev()
+    commitLog(withFinishStats(dayLog))
+    setSelected([])
+    setActiveSlot(0)
+    setFlow('sauna')
   }
 
   function recordStart() {
@@ -1244,7 +1255,14 @@ export function WorkoutScreen({
               Jätka treeningut
             </button>
           )}
-          <button type="button" className="btn btn-hero" onClick={onFinish}>
+          <button
+            type="button"
+            className="btn btn-hero"
+            onClick={() => {
+              if (!dayLog.finishedAt) commitLog(withFinishStats(dayLog))
+              onFinish()
+            }}
+          >
             Valmis
           </button>
         </div>
@@ -1287,7 +1305,9 @@ export function WorkoutScreen({
           </div>
         ) : (
           <p className="muted pad">
-            Toksa Starti, et alustada. Kui tahad kaks harjutust segamini, vali need enne.
+            {workoutHasWork
+              ? 'Vali ise järgmine harjutus, siis Start. Programm ei vali järgmist automaatselt.'
+              : 'Toksa Starti, et alustada. Kui tahad kaks harjutust segamini, vali need enne.'}
           </p>
         )}
 
@@ -1343,15 +1363,13 @@ export function WorkoutScreen({
         )}
 
         {remainingExercises.length === 0 && !placeholder && (
-          <button
-            type="button"
-            className="btn btn-primary full"
-            onClick={() => {
-              commitLog(withFinishStats(dayLog))
-              setFlow('sauna')
-            }}
-          >
+          <button type="button" className="btn btn-primary full" onClick={finishDay}>
             Lõpeta → Sauna!
+          </button>
+        )}
+        {workoutHasWork && remainingExercises.length > 0 && !placeholder && !needsNames && (
+          <button type="button" className="btn btn-secondary full" onClick={finishDay}>
+            Lõpeta päev
           </button>
         )}
 
@@ -1364,7 +1382,10 @@ export function WorkoutScreen({
               Ava seaded
             </button>
           )}
-          {remainingExercises.length > 0 && !placeholder && !needsNames && (
+          {remainingExercises.length > 0 &&
+            !placeholder &&
+            !needsNames &&
+            (selected.length > 0 || !workoutHasWork) && (
             <button type="button" className="btn btn-tehtud-lg watch-start" onClick={beginSelected}>
               {selected.length === 0
                 ? `Start · ${remainingExercises[0].ex.name}`

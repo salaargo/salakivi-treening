@@ -1246,6 +1246,22 @@ select:focus {
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
 }
 
+.archive-restore {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.archive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 .admin-block {
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }

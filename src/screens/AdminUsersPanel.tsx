@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppState } from '../types'
 import {
   applyProgramTemplateToUser,
+  copyProgramFromUser,
   listRegisteredUsers,
   publishProgramTemplate,
   type UserProfile,
@@ -10,6 +11,7 @@ import {
 interface AdminUsersPanelProps {
   state: AppState
   adminUserId?: string
+  onChange?: (next: AppState) => void
 }
 
 function formatWhen(iso: string): string {
@@ -24,12 +26,13 @@ function formatWhen(iso: string): string {
   })
 }
 
-export function AdminUsersPanel({ state, adminUserId }: AdminUsersPanelProps) {
+export function AdminUsersPanel({ state, adminUserId, onChange }: AdminUsersPanelProps) {
   const [users, setUsers] = useState<UserProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [publishStatus, setPublishStatus] = useState<string | null>(null)
   const [givingId, setGivingId] = useState<string | null>(null)
+  const [copyingId, setCopyingId] = useState<string | null>(null)
 
   async function refresh() {
     setLoading(true)
@@ -55,6 +58,25 @@ export function AdminUsersPanel({ state, adminUserId }: AdminUsersPanelProps) {
       setPublishStatus('Näidiskava on uuendatud. Uued kasutajad saavad need kavad.')
     } catch (err) {
       setPublishStatus(err instanceof Error ? err.message : 'Avaldamine ebaõnnestus.')
+    }
+  }
+
+  async function handleTakeProgram(user: UserProfile) {
+    const label = user.display_name || user.email
+    const ok = window.confirm(
+      `Võtta ${label} treeningkava endale? Sinu kavad/faasid/nädalad kirjutatakse üle; treeninglogid ja nädala arhiiv jäävad alles.`,
+    )
+    if (!ok) return
+    setCopyingId(user.user_id)
+    setPublishStatus(null)
+    try {
+      const next = await copyProgramFromUser(user.user_id)
+      onChange?.(next)
+      setPublishStatus(`${label} kava on nüüd sinu oma. Värskenda telefonis leht.`)
+    } catch (err) {
+      setPublishStatus(err instanceof Error ? err.message : 'Kava kopeerimine ebaõnnestus.')
+    } finally {
+      setCopyingId(null)
     }
   }
 
@@ -85,8 +107,9 @@ export function AdminUsersPanel({ state, adminUserId }: AdminUsersPanelProps) {
         </button>
       </div>
       <p className="muted small">
-        Uued kasutajad saavad sinu praegused treeningkavad näidiseks (ilma sinu logideta). Salvestamine
-        uuendab näidist automaatselt. Olemasolevale kasutajale saad kavad anda ka nimekirjast.
+        Uued kasutajad saavad sinu avaldatud treeningkavad näidiseks (ilma logideta). Olemasolevale
+        kasutajale saad näidise anda nimekirjast. Endale saad võtta teise kasutaja (nt Ardo) päris
+        kava — logid jäävad alles.
       </p>
       <button type="button" className="btn btn-secondary full" onClick={() => void handlePublish()}>
         Avalda kavad näidiseks nüüd
@@ -111,14 +134,24 @@ export function AdminUsersPanel({ state, adminUserId }: AdminUsersPanelProps) {
               <p className="muted small">Registreeritud {formatWhen(user.created_at)}</p>
               <p className="muted small">Viimati kasutas {formatWhen(user.last_seen_at)}</p>
               {user.user_id !== adminUserId && (
-                <button
-                  type="button"
-                  className="btn btn-secondary full user-give"
-                  disabled={givingId === user.user_id}
-                  onClick={() => void handleGiveProgram(user)}
-                >
-                  {givingId === user.user_id ? 'Andan kava…' : 'Anna näidiskava'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary full user-give"
+                    disabled={copyingId === user.user_id}
+                    onClick={() => void handleTakeProgram(user)}
+                  >
+                    {copyingId === user.user_id ? 'Võtan kava…' : 'Võta kava endale'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary full user-give"
+                    disabled={givingId === user.user_id}
+                    onClick={() => void handleGiveProgram(user)}
+                  >
+                    {givingId === user.user_id ? 'Andan kava…' : 'Anna näidiskava'}
+                  </button>
+                </>
               )}
             </li>
           ))}

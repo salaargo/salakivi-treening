@@ -1,5 +1,6 @@
 import {
   applySessionCommand,
+  completedSetCount,
   remainingCatalog,
   sanitizeLiveSession,
   sessionToSnapshot,
@@ -1343,9 +1344,12 @@ function runCommand(
   }
   if (isStoppedFlow(snap.flow)) return
   const remaining = snap.session ? remainingCatalog(snap.session.log, snap.session.exercises) : []
+  const workoutStarted = snap.session ? completedSetCount(snap.session.log) > 0 : false
   const pickCanStart =
     type === 'start' &&
-    ((snap.session && snap.session.selected.length > 0) || pairFromSnap(snap).length > 0 || remaining.length > 0)
+    ((snap.session && snap.session.selected.length > 0) ||
+      pairFromSnap(snap).length > 0 ||
+      (!workoutStarted && remaining.length > 0))
   if (snap.flow === 'pick' && type === 'start' && !pickCanStart) return
   if (snap.flow === 'pick' && type !== 'start' && type !== 'pick-index') return
   localHoldUntil = Date.now() + 15000
@@ -1414,10 +1418,14 @@ function paint(): void {
       : []
   const pair = flow === 'pick' ? [] : snap ? pairFromSnap(snap) : []
   const selectedIdx = snap && snap.session ? snap.session.selected : []
+  const selectedOpen = catalog.some(function (part) {
+    return selectedIdx.indexOf(part.index) !== -1
+  })
+  const workoutStarted = snap && snap.session ? completedSetCount(snap.session.log) > 0 : false
   const canStart =
     flow === 'ready' ||
     (flow === 'resting' && left <= 0) ||
-    (flow === 'pick' && catalog.length > 0)
+    (flow === 'pick' && catalog.length > 0 && (selectedOpen || !workoutStarted))
   const showTehtud = flow === 'active'
   const paintKey = [
     flow,

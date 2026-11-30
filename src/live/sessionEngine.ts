@@ -57,27 +57,11 @@ function isExerciseDone(log: DayLog, exerciseId: string): boolean {
   return Boolean(entry.sets.length && entry.sets.every((s) => s.completed))
 }
 
-function catalogIds(log: DayLog, exercises: { id: string }[]): string[] {
-  const ids: string[] = []
-  const seen = new Set<string>()
-  for (const ex of exercises) {
-    if (seen.has(ex.id)) continue
-    seen.add(ex.id)
-    ids.push(ex.id)
-  }
-  for (const row of log.exercises) {
-    if (seen.has(row.exerciseId)) continue
-    seen.add(row.exerciseId)
-    ids.push(row.exerciseId)
-  }
-  return ids
-}
-
-/** Tühi nimekiri ei ole "kõik tehtud" — muidu 3. harjutusest minnakse valesse Sauna. */
+/** Tühi nimekiri ei ole "kõik tehtud" — muidu 3. harjutusest minnakse valesse Sauna.
+ *  Ainult tänase kava harjutused. Vanad logi-read ei tohi päeva lõpetamist blokeerida. */
 export function allExercisesDone(log: DayLog, exercises: { id: string }[]): boolean {
-  const ids = catalogIds(log, exercises)
-  if (ids.length === 0) return false
-  return ids.every((id) => isExerciseDone(log, id))
+  if (!exercises.length) return false
+  return exercises.every((ex) => isExerciseDone(log, ex.id))
 }
 
 export function remainingCatalog(
@@ -100,10 +84,11 @@ export function remainingCatalog(
   return rows
 }
 
-/** Sauna, millel on tegemata harjutusi, avatakse uuesti valikusse. */
+/** Sauna, millel on tegemata harjutusi, avatakse uuesti valikusse — välja arvatud kui päev on juba lõpetatud. */
 export function reopenIncompleteSession(session: LiveSession): LiveSession {
   if (session.flow !== 'sauna' && session.flow !== 'idle') return session
   if (allExercisesDone(session.log, session.exercises)) return session
+  if (session.log.finishedAt) return session
   return {
     ...session,
     flow: 'pick',
@@ -427,6 +412,7 @@ export function applySessionCommand(
   if (type === 'start') {
     let next = session
     if (next.flow === 'pick' && next.selected.length === 0) {
+      if (completedSetCount(next.log) > 0) return session
       const open = firstOpenIndexes(next, 1)
       if (open.length) next = { ...next, selected: open, activeSlot: 0 }
     }
@@ -575,10 +561,20 @@ export function snapshotShouldReplace(
   if (dayCmp !== 0) return dayCmp > 0
   if (current.session && !incoming.session) return false
   if (
+    current.flow === 'sauna' &&
+    current.session?.log.finishedAt &&
+    incoming.flow !== 'sauna' &&
+    incoming.flow !== 'idle' &&
+    snapshotSets(incoming) <= snapshotSets(current)
+  ) {
+    return false
+  }
+  if (
     incoming.flow === 'sauna' &&
     current.flow !== 'sauna' &&
     incoming.session &&
-    !allExercisesDone(incoming.session.log, incoming.session.exercises)
+    !allExercisesDone(incoming.session.log, incoming.session.exercises) &&
+    !incoming.session.log.finishedAt
   ) {
     return false
   }

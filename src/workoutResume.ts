@@ -183,8 +183,7 @@ export function bootWorkout(opts: {
     return emptyBoot(log, 'sauna', now)
   }
   if (log.finishedAt) {
-    const resumable: DayLog = { ...log, finishedAt: undefined, stoppedEarly: undefined }
-    return emptyBoot(resumable, 'pick', now)
+    return emptyBoot(log, 'sauna', now)
   }
 
   const snap = opts.snap
@@ -205,7 +204,7 @@ export function bootWorkout(opts: {
 
     if (flow === 'sauna') {
       const stillOpen = opts.exercises.some((ex) => !isExerciseLogDone(merged, ex.id))
-      if (stillOpen) {
+      if (stillOpen && !merged.finishedAt) {
         return emptyBoot(
           { ...merged, finishedAt: undefined, stoppedEarly: undefined },
           'pick',

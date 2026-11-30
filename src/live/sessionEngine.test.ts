@@ -72,19 +72,20 @@ describe('kolmas harjutus pärast esimest paari', () => {
     expect(remainingCatalog(cleaned.log, cleaned.exercises).map((row) => row.index)).toEqual([2, 3])
   })
 
-  it('Start valikus käivitab 3. harjutuse, mitte tehtud paari', () => {
+  it('Start valikus käivitab 3. harjutuse ainult kui kasutaja selle valis', () => {
     const stuck = session({ flow: 'pick', selected: [0, 1], rev: 8 })
-    const next = applySessionCommand(stuck, 'start', Date.parse('2026-11-25T15:00:00.000Z'))
+    const picked = applySessionCommand(stuck, 'pick-index', Date.now(), { index: 2 })
+    const next = applySessionCommand(picked, 'start', Date.parse('2026-11-25T15:00:00.000Z'))
     expect(next.flow).toBe('active')
     expect(next.selected).toEqual([2])
     expect(next.exercises[next.selected[0]]?.name).toBe('Lat-tõmme')
   })
 
-  it('Start tühjast valikust võtab esimese vaba harjutuse', () => {
+  it('Start tühjast valikust pärast tehtud seeriaid ei võta ise järgmist harjutust', () => {
     const open = session({ flow: 'pick', selected: [], rev: 8 })
     const next = applySessionCommand(open, 'start', Date.parse('2026-11-25T15:00:00.000Z'))
-    expect(next.selected).toEqual([2])
-    expect(next.flow).toBe('active')
+    expect(next.selected).toEqual([])
+    expect(next.flow).toBe('pick')
   })
 
   it('pick-index 3. harjutusele viskab tehtud paari valikust välja', () => {
@@ -109,11 +110,13 @@ describe('kolmas harjutus pärast esimest paari', () => {
   })
 
   it('telefoni stale pick ei kirjuta kella 3. harjutuse Starti üle', () => {
-    const watch = applySessionCommand(
+    const picked = applySessionCommand(
       session({ flow: 'pick', selected: [], rev: 10 }),
-      'start',
+      'pick-index',
       Date.now(),
+      { index: 2 },
     )
+    const watch = applySessionCommand(picked, 'start', Date.now())
     const phone = session({ flow: 'pick', selected: [0, 1], rev: 8 })
     expect(
       snapshotShouldReplace(snapOf(phone, { at: Date.now() + 1000 }), snapOf(watch, { at: Date.now() })),
@@ -162,5 +165,40 @@ describe('kolmas harjutus pärast esimest paari', () => {
 
   it('tühi nimekiri ei ole kõik tehtud', () => {
     expect(allExercisesDone(dayLog([]), [])).toBe(false)
+  })
+
+  it('vanad logi-read ei blokeeri Saunat', () => {
+    const live = session({
+      flow: 'sauna',
+      selected: [],
+      log: {
+        ...dayLog([4, 4, 4, 4]),
+        finishedAt: '2026-11-25T16:00:00.000Z',
+        exercises: [...dayLog([4, 4, 4, 4]).exercises, exLog('ghost-old', 0)],
+      },
+    })
+    expect(allExercisesDone(live.log, live.exercises)).toBe(true)
+    expect(sanitizeLiveSession(live).flow).toBe('sauna')
+  })
+
+  it('lõpetatud päev jääb Sauna ka siis, kui mõni kava harjutus jäi vahele', () => {
+    const live = session({
+      flow: 'sauna',
+      selected: [],
+      log: { ...dayLog([4, 4, 0, 0]), finishedAt: '2026-11-25T16:00:00.000Z' },
+    })
+    expect(sanitizeLiveSession(live).flow).toBe('sauna')
+    expect(sanitizeLiveSession(live).log.finishedAt).toBe('2026-11-25T16:00:00.000Z')
+  })
+
+  it('lõpetatud Sauna ei lase uuel valikul päeva uuesti avada', () => {
+    const done = session({
+      flow: 'sauna',
+      selected: [],
+      rev: 12,
+      log: { ...dayLog([4, 4, 4, 4]), finishedAt: '2026-11-25T16:00:00.000Z' },
+    })
+    const pick = session({ flow: 'pick', selected: [], rev: 13 })
+    expect(snapshotShouldReplace(snapOf(pick), snapOf(done))).toBe(false)
   })
 })

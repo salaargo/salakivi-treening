@@ -22,7 +22,10 @@ import {
   getPhaseProgress,
   getPlan,
   hasCompletedHistory,
+  listWeeklyArchives,
+  previousWeekArchive,
   rebuildProgramFromHistory,
+  restoreFromWeeklyArchive,
   WEEK_ORDER,
 } from '../storage'
 import { hasCustomPlans, isUnnamedExerciseName, isUnnamedPlan } from '../seed/starterState'
@@ -51,6 +54,57 @@ interface SettingsScreenProps {
 
 function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+function WeeklyArchiveRestore({
+  state,
+  onChange,
+}: {
+  state: AppState
+  onChange: (next: AppState) => void
+}) {
+  const archives = listWeeklyArchives()
+  const previous = previousWeekArchive(archives)
+  if (!archives.length) {
+    return (
+      <p className="muted small">
+        Nädala arhiiv tekib ise, kui kava on salvestatud. Kui midagi juhtub, saab siit eelmise nädala
+        seisu tagasi panna.
+      </p>
+    )
+  }
+  return (
+    <div className="archive-restore">
+      <p className="muted small">
+        Iga nädala kava salvestatakse eraldi. Kui arhiiviga midagi juhtub, taasta siit eelmine nädal
+        — treeninglogid jäävad alles.
+      </p>
+      {previous && (
+        <button
+          type="button"
+          className="btn btn-primary full"
+          onClick={() => onChange(restoreFromWeeklyArchive(state, previous.weekStart, archives))}
+        >
+          Taasta eelmine nädal ({previous.label})
+        </button>
+      )}
+      {archives.length > 1 && (
+        <ul className="archive-list">
+          {archives.map((entry) => (
+            <li key={entry.weekStart}>
+              <button
+                type="button"
+                className="btn btn-secondary full"
+                onClick={() => onChange(restoreFromWeeklyArchive(state, entry.weekStart, archives))}
+              >
+                Taasta {entry.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 export function SettingsScreen({
@@ -868,7 +922,7 @@ export function SettingsScreen({
         <h2>Seaded</h2>
       </header>
 
-      {isAdmin && <AdminUsersPanel state={state} adminUserId={userId} />}
+      {isAdmin && <AdminUsersPanel state={state} adminUserId={userId} onChange={onChange} />}
 
       <section className="settings-block">
         <h3>Abi</h3>
@@ -1009,6 +1063,7 @@ export function SettingsScreen({
             )}
           </>
         )}
+        <WeeklyArchiveRestore state={state} onChange={onChange} />
       </section>
 
       <section className="settings-block">

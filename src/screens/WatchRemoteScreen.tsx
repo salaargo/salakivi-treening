@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LiveSnapshot } from '../live/remote'
 import { dispatchWatchCommand, sendCommand } from '../live/remote'
-import { remainingCatalog } from '../live/sessionEngine'
+import { completedSetCount, remainingCatalog } from '../live/sessionEngine'
 import { remainingRestSeconds } from '../components/RestTimer'
 import type { WatchFace } from '../orientation'
 import { getSupabase } from '../lib/supabase'
@@ -222,10 +222,14 @@ export function WatchRemoteScreen({ snap, face, needsLogin = false, onLogin }: W
   const resting = flow === 'resting' && Boolean(snap?.restEndsAt) && restLeft > 0
   const catalog =
     flow === 'pick' && snap?.session ? remainingCatalog(snap.session.log, snap.session.exercises) : []
+  const selectedOpen = Boolean(
+    snap?.session && catalog.some((part) => snap.session?.selected.includes(part.index)),
+  )
+  const workoutStarted = completedSetCount(snap?.session?.log) > 0
   const canStart =
     flow === 'ready' ||
     (flow === 'resting' && restLeft <= 0) ||
-    (flow === 'pick' && catalog.length > 0)
+    (flow === 'pick' && catalog.length > 0 && (selectedOpen || !workoutStarted))
   const showTehtud = flow === 'active'
   const showRemaining = Boolean(snap) && flow !== 'idle' && flow !== 'sauna' && flow !== 'pick'
   const canPickPair = Boolean(snap) && (flow === 'ready' || flow === 'resting')

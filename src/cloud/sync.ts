@@ -2,6 +2,7 @@ import type { AppState } from '../types'
 import { createStarterState } from '../seed/starterState'
 import { isGenericStarterPlan } from '../seed/starterState'
 import {
+  applyForeignProgram,
   cloudStatePayload,
   discardUnstartedStarterLogs,
   loadState,
@@ -180,6 +181,41 @@ export async function applyProgramTemplateToUser(userId: string): Promise<void> 
     }
     throw error
   }
+}
+
+/** Kopeeri teise kasutaja kavad/faasid/nädalad endale. Logid jäävad alles. */
+export async function copyProgramFromUser(sourceUserId: string): Promise<AppState> {
+  const supabase = getSupabase()
+  const { data, error } = await supabase.rpc('copy_program_from_user', {
+    source_user_id: sourceUserId,
+  })
+  if (!error && data) {
+    const next = recoverOverwrittenProgram(parseAppState(data), { raw: data })
+    saveState(next)
+    return next
+  }
+  if (error && !isMissingRelation(error) && !/function .+ does not exist/i.test(error.message)) {
+    throw error
+  }
+
+  const { data: auth } = await supabase.auth.getUser()
+  const targetId = auth.user?.id
+  if (!targetId) throw new Error('Pole sisse logitud.')
+
+  const { data: sourceRow, error: sourceError } = await supabase
+    .from('user_app_state')
+    .select('state')
+    .eq('user_id', sourceUserId)
+    .maybeSingle()
+  if (sourceError || !sourceRow?.state) {
+    throw new Error(
+      'Teise kasutaja kava lugemine ebaõnnestus. Käivita supabase/migration_archive_copy.sql Supabase SQL Editoris, siis proovi uuesti.',
+    )
+  }
+  const source = recoverOverwrittenProgram(parseAppState(sourceRow.state), { raw: sourceRow.state })
+  const merged = applyForeignProgram(loadState(), source)
+  await saveCloudState(targetId, merged)
+  return loadState()
 }
 
 export async function listRegisteredUsers(): Promise<UserProfile[]> {

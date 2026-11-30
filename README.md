@@ -21,7 +21,9 @@ Ava `http://localhost:43173`.
 - Telefonis püstivaade (ei reageeri põõramisele); arvutis laiem paigutus ja **Ajalugu** tabel (ainult enda logid).
 - **Nutikell:** Seaded → vali Galaxy või Apple. Galaxy: ümar vaade kella brauseris. Apple: toksa kellas 6-kohaline kood (avalehel). Hoia treeningäpp telefonis lahti, et Start/Tehtud jõuaks telefoni. Apple Watchi treeningu ajal hoiab kell Safari lahti vaikse heliga; randme allavõtmisel ekraan siiski kustub. Kui trenn on läbi, näitab kell **Sauna**.
 - **Faasid** on vabalt muudetavad: Seaded → Faasid.
-- **Admin (Argo):** Seaded → kasutajate nimekiri ja näidiskava andmine.
+- **Admin (Argo):** Seaded → kasutajate nimekiri. **Võta kava endale** kopeerib teise kasutaja (nt Ardo) päris kava, logid jäävad. Enne esimest korda käivita `supabase/migration_archive_copy.sql`.
+- **Nädala arhiiv:** iga nädala kava salvestatakse (kuni 8 nädalat). Seaded → Taasta eelmine nädal, kui kava kaob.
+- Pärast paari tehtud harjutust **Start ei vali ise järgmist** — toksa harjutus, siis Start. Viimase harjutuse järel jääb **Sauna** ja telefonist saab päeva **Valmis**-nupuga lõpetada.
 
 ## Build
 

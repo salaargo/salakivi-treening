@@ -41,6 +41,8 @@ import {
 
 const STORAGE_KEY = 'salakivi-treening-v9'
 const PROGRAM_BACKUP_KEY = 'salakivi-program-backup-v1'
+const WEEKLY_ARCHIVE_KEY = 'salakivi-weekly-archive-v1'
+const MAX_WEEKLY_ARCHIVES = 8
 const LEGACY_KEYS = [
   'salakivi-treening-v8',
   'salakivi-treening-v7',
@@ -539,6 +541,172 @@ export function loadLocalProgramBackup(): ProgramBackup | null {
   }
 }
 
+export interface WeeklyArchiveEntry {
+  weekStart: string
+  savedAt: string
+  label: string
+  plans: WorkoutPlan[]
+  weeks: WeekTemplate[]
+  useRotatingWeeks: boolean
+  cycleStartDate: string
+}
+
+export function weekStartKey(dateKey: string = todayKey()): string {
+  return toDateKey(startOfWeekMonday(parseDateKey(dateKey)))
+}
+
+export function weeklyArchiveLabel(weekStart: string): string {
+  const start = parseDateKey(weekStart)
+  const end = addDays(start, 6)
+  const startText = start.toLocaleDateString('et-EE', { day: 'numeric', month: 'short' })
+  const endText = end.toLocaleDateString('et-EE', { day: 'numeric', month: 'short', year: 'numeric' })
+  return `${startText} – ${endText}`
+}
+
+function weeklyArchiveFromUnknown(raw: unknown): WeeklyArchiveEntry | null {
+  if (!raw || typeof raw !== 'object') return null
+  const data = raw as Record<string, unknown>
+  const weekStart = typeof data.weekStart === 'string' ? data.weekStart : ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return null
+  const backup = programBackupFromUnknown({
+    plans: data.plans,
+    weeks: data.weeks,
+    useRotatingWeeks: data.useRotatingWeeks,
+    cycleStartDate: data.cycleStartDate,
+    phases: DEFAULT_PHASES,
+    logs: {},
+  })
+  if (!backup) return null
+  return {
+    weekStart,
+    savedAt: typeof data.savedAt === 'string' ? data.savedAt : new Date().toISOString(),
+    label:
+      typeof data.label === 'string' && data.label.trim()
+        ? data.label.trim()
+        : weeklyArchiveLabel(weekStart),
+    plans: backup.plans,
+    weeks: backup.weeks,
+    useRotatingWeeks: backup.useRotatingWeeks,
+    cycleStartDate: backup.cycleStartDate,
+  }
+}
+
+export function mergeWeeklyArchives(...lists: WeeklyArchiveEntry[][]): WeeklyArchiveEntry[] {
+  const byWeek = new Map<string, WeeklyArchiveEntry>()
+  for (const list of lists) {
+    for (const entry of list) {
+      const prev = byWeek.get(entry.weekStart)
+      if (!prev || entry.savedAt >= prev.savedAt) byWeek.set(entry.weekStart, entry)
+    }
+  }
+  return [...byWeek.values()]
+    .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
+    .slice(0, MAX_WEEKLY_ARCHIVES)
+}
+
+function loadLocalWeeklyArchives(): WeeklyArchiveEntry[] {
+  try {
+    const raw = localStorage.getItem(WEEKLY_ARCHIVE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map((item) => weeklyArchiveFromUnknown(item))
+      .filter((item): item is WeeklyArchiveEntry => Boolean(item))
+  } catch {
+    return []
+  }
+}
+
+function persistLocalWeeklyArchives(entries: WeeklyArchiveEntry[]): void {
+  try {
+    localStorage.setItem(WEEKLY_ARCHIVE_KEY, JSON.stringify(entries))
+  } catch {
+    /* ignore */
+  }
+}
+
+export function weeklyArchivesFromUnknown(raw: unknown): WeeklyArchiveEntry[] {
+  if (!raw || typeof raw !== 'object') return []
+  const data = raw as Record<string, unknown>
+  const list = Array.isArray(data.__weeklyArchive)
+    ? data.__weeklyArchive
+    : Array.isArray(data)
+      ? data
+      : []
+  return list
+    .map((item) => weeklyArchiveFromUnknown(item))
+    .filter((item): item is WeeklyArchiveEntry => Boolean(item))
+}
+
+export function listWeeklyArchives(raw?: unknown): WeeklyArchiveEntry[] {
+  return mergeWeeklyArchives(weeklyArchivesFromUnknown(raw), loadLocalWeeklyArchives())
+}
+
+export function ingestWeeklyArchives(raw?: unknown): WeeklyArchiveEntry[] {
+  const merged = listWeeklyArchives(raw)
+  persistLocalWeeklyArchives(merged)
+  return merged
+}
+
+export function upsertWeeklyArchive(state: AppState, existingRaw?: unknown): WeeklyArchiveEntry[] {
+  const existing = ingestWeeklyArchives(existingRaw)
+  if (!hasCustomPlans(state.plans)) return existing
+  const weekStart = weekStartKey()
+  const entry: WeeklyArchiveEntry = {
+    weekStart,
+    savedAt: new Date().toISOString(),
+    label: weeklyArchiveLabel(weekStart),
+    plans: state.plans,
+    weeks: state.weeks,
+    useRotatingWeeks: state.useRotatingWeeks,
+    cycleStartDate: state.cycleStartDate,
+  }
+  const next = mergeWeeklyArchives([entry], existing)
+  persistLocalWeeklyArchives(next)
+  return next
+}
+
+export function previousWeekArchive(
+  archives?: WeeklyArchiveEntry[],
+  dateKey: string = todayKey(),
+): WeeklyArchiveEntry | null {
+  const list = archives ?? listWeeklyArchives()
+  const thisWeek = weekStartKey(dateKey)
+  return list.find((entry) => entry.weekStart < thisWeek) ?? null
+}
+
+export function restoreFromWeeklyArchive(
+  state: AppState,
+  weekStart: string,
+  archives?: WeeklyArchiveEntry[],
+): AppState {
+  const current = upsertWeeklyArchive(state)
+  const list = archives?.length ? mergeWeeklyArchives(archives, current) : current
+  const entry = list.find((item) => item.weekStart === weekStart)
+  if (!entry) return state
+  return {
+    ...state,
+    plans: entry.plans,
+    weeks: entry.weeks.length ? entry.weeks : state.weeks,
+    useRotatingWeeks: entry.useRotatingWeeks,
+    cycleStartDate: entry.cycleStartDate || state.cycleStartDate,
+  }
+}
+
+export function applyForeignProgram(target: AppState, source: AppState): AppState {
+  upsertWeeklyArchive(target)
+  if (!hasCustomPlans(source.plans)) return target
+  return {
+    ...target,
+    plans: source.plans,
+    weeks: source.weeks.length ? source.weeks : target.weeks,
+    useRotatingWeeks: source.useRotatingWeeks,
+    cycleStartDate: source.cycleStartDate || target.cycleStartDate,
+    phases: source.phases.length ? source.phases : target.phases,
+  }
+}
+
 function programBackupFromUnknown(raw: unknown): ProgramBackup | null {
   if (!raw || typeof raw !== 'object') return null
   const data = raw as Record<string, unknown>
@@ -809,6 +977,8 @@ export function recoverOverwrittenProgram(
   next = rebuildProgramFromHistory(next, names)
   next = applyNamedPlansByOrder(next, storedNamed)
   if (hasCustomPlans(next.plans)) saveLocalProgramBackup(next)
+  ingestWeeklyArchives(extras?.raw)
+  if (hasCustomPlans(next.plans)) upsertWeeklyArchive(next, extras?.raw)
   return next
 }
 
@@ -836,6 +1006,9 @@ export function cloudStatePayload(
   else if (existing.__live) payload.__live = existing.__live
   if (backup && hasCustomPlans(backup.plans)) payload.__programBackup = backup
   else if (existing.__programBackup) payload.__programBackup = existing.__programBackup
+  const archive = upsertWeeklyArchive(state, existing)
+  if (archive.length) payload.__weeklyArchive = archive
+  else if (existing.__weeklyArchive) payload.__weeklyArchive = existing.__weeklyArchive
   return payload
 }
 
