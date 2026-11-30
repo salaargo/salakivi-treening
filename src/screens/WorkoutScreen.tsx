@@ -297,7 +297,7 @@ export function WorkoutScreen({
         nextSelected = localOpen
         nextSlot = activeSlotRef.current < localOpen.length ? activeSlotRef.current : 0
       }
-      if (nextFlow === 'sauna' && !allExercisesDone(logToUse, liveExercises)) {
+      if (nextFlow === 'sauna' && !allExercisesDone(logToUse, liveExercises) && !logToUse.finishedAt) {
         nextFlow = 'pick'
         nextSelected = []
         nextSlot = 0
@@ -336,17 +336,23 @@ export function WorkoutScreen({
 
   useEffect(() => {
     window.history.pushState({ salakiviWorkout: dateKey }, '')
-    const onPop = () => onBackRef.current()
+    const onPop = () => {
+      pauseWorkoutRef.current()
+      onBackRef.current()
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [dateKey])
 
   function handleLeave() {
-    if (window.history.state && (window.history.state as { salakiviWorkout?: string }).salakiviWorkout === dateKey) {
-      window.history.back()
-      return
+    pauseWorkoutRef.current()
+    if (
+      window.history.state &&
+      (window.history.state as { salakiviWorkout?: string }).salakiviWorkout === dateKey
+    ) {
+      window.history.replaceState(null, '')
     }
-    onBack()
+    onBackRef.current()
   }
 
   useEffect(() => {
@@ -485,6 +491,14 @@ export function WorkoutScreen({
   useEffect(() => {
     if (isWatchMode()) return
     return subscribeSnapshot((snap) => {
+      if (
+        Date.now() < pickHoldUntil.current &&
+        flowRef.current === 'pick' &&
+        (snap.flow === 'ready' || snap.flow === 'active' || snap.flow === 'resting') &&
+        (snap.session?.rev ?? 0) <= sessionRevRef.current
+      ) {
+        return
+      }
       if (
         Date.now() < pickHoldUntil.current &&
         flowRef.current === 'pick' &&
@@ -863,22 +877,53 @@ export function WorkoutScreen({
   }
 
   function abortExerciseToPicker() {
-    bumpSessionRev()
-    setStartedAt.current = null
-    setConfirm(null)
-    setShowSetMenu(false)
-    setSelected([])
-    setActiveSlot(0)
     if (allExercisesDone(dayLog, liveExercises)) {
-      commitLog(withFinishStats(dayLog))
+      bumpSessionRev()
+      const finished = withFinishStats(dayLog)
+      commitLog(finished)
+      setConfirm(null)
+      setShowSetMenu(false)
       setFlow('sauna')
+      publishFlowNow('sauna', finished)
       return
     }
-    setFlow('pick')
+    forcePicker(dayLog)
   }
 
-  function pauseWorkout() {
+  function publishFlowNow(nextFlow: Flow, nextLog: DayLog, nextSelected: number[] = []) {
+    const session = sanitizeLiveSession({
+      v: 2,
+      dateKey,
+      flow: nextFlow,
+      selected: nextSelected,
+      activeSlot: 0,
+      log: nextLog,
+      restEndsAt: undefined,
+      restSeconds,
+      restHint: '',
+      restNext: '',
+      pendingAfterRest: 'ready',
+      sessionStartedAt: sessionStartedAt.current,
+      workMs: workMsAcc.current,
+      restMs: restMsAcc.current,
+      setStartedAt: null,
+      lastTehtudAt: lastTehtudAt.current,
+      planName: plan?.name ?? '',
+      rev: sessionRevRef.current,
+      exercises: liveExercises.map((e) => ({
+        id: e.id,
+        name: e.name,
+        restSeconds: e.restSeconds,
+      })),
+    })
+    const published = sessionToSnapshot(session) as import('../live/remote').LiveSnapshot
+    published.epoch = liveEpochRef.current
+    publishSnapshot(published)
+  }
+
+  function forcePicker(nextLog: DayLog) {
     bumpSessionRev()
+    pickHoldUntil.current = Date.now() + 20000
     setStartedAt.current = null
     lastTehtudAt.current = null
     setConfirm(null)
@@ -887,6 +932,12 @@ export function WorkoutScreen({
     setRestEndsAt(null)
     setSelected([])
     setActiveSlot(0)
+    commitLog(nextLog)
+    setFlow('pick')
+    publishFlowNow('pick', nextLog)
+  }
+
+  function pauseWorkout() {
     const next: DayLog = {
       ...dayLog,
       finishedAt: undefined,
@@ -895,12 +946,14 @@ export function WorkoutScreen({
       restMs: restMsAcc.current,
     }
     if (allExercisesDone(next, liveExercises)) {
-      commitLog(withFinishStats(next))
+      bumpSessionRev()
+      const finished = withFinishStats(next)
+      commitLog(finished)
       setFlow('sauna')
+      publishFlowNow('sauna', finished)
       return
     }
-    commitLog(next)
-    setFlow('pick')
+    forcePicker(next)
   }
   pauseWorkoutRef.current = pauseWorkout
 
@@ -909,14 +962,21 @@ export function WorkoutScreen({
       setConfirm('abort-set')
       return
     }
-    setSelected([])
-    setActiveSlot(0)
     if (allExercisesDone(dayLog, liveExercises)) {
-      commitLog(withFinishStats(dayLog))
+      bumpSessionRev()
+      const finished = withFinishStats(dayLog)
+      commitLog(finished)
       setFlow('sauna')
+      publishFlowNow('sauna', finished)
       return
     }
-    setFlow('pick')
+    forcePicker({
+      ...dayLog,
+      finishedAt: undefined,
+      stoppedEarly: undefined,
+      workMs: workMsAcc.current,
+      restMs: restMsAcc.current,
+    })
   }
 
   function handleFinishEarly() {
@@ -1414,14 +1474,14 @@ export function WorkoutScreen({
         <button
           type="button"
           className="btn-workout-abort"
-          onClick={() => setConfirm('abort-exercise')}
+          onClick={() => (flow === 'active' ? setConfirm('abort-exercise') : goToPicker())}
         >
           Katkesta
         </button>
       )}
       <header className="topbar">
-        <button type="button" className="btn btn-ghost btn-icon" onClick={goToPicker}>
-          ←
+        <button type="button" className="btn btn-ghost btn-back" onClick={handleLeave} aria-label="Tagasi nädalasse">
+          ← Nädal
         </button>
         <div className="topbar-title">
           <h2>{currentEx?.name ?? plan.name}</h2>
@@ -1576,6 +1636,9 @@ export function WorkoutScreen({
       )}
 
       <div className="tehtud-dock">
+        <button type="button" className="btn btn-secondary full btn-exit-workout" onClick={handleLeave}>
+          Tagasi nädalasse
+        </button>
         {flow === 'ready' && (
           <button
             type="button"

@@ -109,13 +109,13 @@ export function snapshotIsAhead(
   }
   const inSets = completedSetCount(incoming.session.log)
   if (inSets < localCompleted) return false
+  const inRev = incoming.session.rev ?? 0
   if (
     localFlow === 'pick' &&
     (incomingSession.flow === 'ready' || incomingSession.flow === 'active' || incomingSession.flow === 'resting')
   ) {
-    return true
+    return inRev > localRev || inSets > localCompleted
   }
-  const inRev = incoming.session.rev ?? 0
   if (inRev > localRev) return true
   if (inSets > localCompleted) return true
   if (inRev === localRev && inSets === localCompleted && localFlow) {
