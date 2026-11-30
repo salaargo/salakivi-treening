@@ -59,7 +59,7 @@ Kui äpp juba töötab: käivita **`supabase/migration_admin.sql`**, siis **`sup
    - avab äpi → **Loo konto** (nimi + e-post + parool min 6 tähemärki), või
    - saad kutsuda: **Authentication** → **Users** → **Add user** (nimi saab hiljem Seadetes lisada)
 
-Olemasolevale kasutajale saab admin Seadetes anda näidiskava nupuga **Anna näidiskava** (ei pea kontot kustutama). Teise kasutaja päris kava võtmiseks: käivita `supabase/migration_archive_copy.sql`, siis Seaded → **Võta kava endale**. Uue projekti korral käivita `supabase/schema.sql`; juba töötava projekti täiendused: `supabase/migration_admin.sql` ja `supabase/migration_names.sql`.
+Olemasolevale kasutajale saab admin Seadetes anda näidiskava nupuga **Anna näidiskava** (ei pea kontot kustutama). Teise kasutaja päris kava kopeerimiseks: käivita `supabase/migration_archive_copy.sql`, siis Seaded → **Kopeeri kava endale** (allika kava jääb talle). Uue projekti korral käivita `supabase/schema.sql`; juba töötava projekti täiendused: `supabase/migration_admin.sql` ja `supabase/migration_names.sql`.
 
 Soovi korral lülita välja e-posti kinnitamine (väike grupp):
 **Authentication** → **Providers** → Email → **Confirm email** = OFF.

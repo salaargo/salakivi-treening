@@ -64,7 +64,7 @@ export function AdminUsersPanel({ state, adminUserId, onChange }: AdminUsersPane
   async function handleTakeProgram(user: UserProfile) {
     const label = user.display_name || user.email
     const ok = window.confirm(
-      `Võtta ${label} treeningkava endale? Sinu kavad/faasid/nädalad kirjutatakse üle; treeninglogid ja nädala arhiiv jäävad alles.`,
+      `Kopeerida ${label} treeningkava endale? Tema kava jääb talle alles. Sinu kavad/faasid/nädalad kirjutatakse üle; treeninglogid ja nädala arhiiv jäävad.`,
     )
     if (!ok) return
     setCopyingId(user.user_id)
@@ -72,7 +72,7 @@ export function AdminUsersPanel({ state, adminUserId, onChange }: AdminUsersPane
     try {
       const next = await copyProgramFromUser(user.user_id)
       onChange?.(next)
-      setPublishStatus(`${label} kava on nüüd sinu oma. Värskenda telefonis leht.`)
+      setPublishStatus(`${label} kava on kopeeritud. Tema kava jäi talle alles. Värskenda telefonis leht.`)
     } catch (err) {
       setPublishStatus(err instanceof Error ? err.message : 'Kava kopeerimine ebaõnnestus.')
     } finally {
@@ -108,8 +108,8 @@ export function AdminUsersPanel({ state, adminUserId, onChange }: AdminUsersPane
       </div>
       <p className="muted small">
         Uued kasutajad saavad sinu avaldatud treeningkavad näidiseks (ilma logideta). Olemasolevale
-        kasutajale saad näidise anda nimekirjast. Endale saad võtta teise kasutaja (nt Ardo) päris
-        kava — logid jäävad alles.
+        kasutajale saad näidise anda nimekirjast. Teise kasutaja (nt Ardo) kava saab
+        kopeerida endale — tema kava jääb talle, logid jäävad mõlemal.
       </p>
       <button type="button" className="btn btn-secondary full" onClick={() => void handlePublish()}>
         Avalda kavad näidiseks nüüd
@@ -141,7 +141,7 @@ export function AdminUsersPanel({ state, adminUserId, onChange }: AdminUsersPane
                     disabled={copyingId === user.user_id}
                     onClick={() => void handleTakeProgram(user)}
                   >
-                    {copyingId === user.user_id ? 'Võtan kava…' : 'Võta kava endale'}
+                    {copyingId === user.user_id ? 'Kopeerin kava…' : 'Kopeeri kava endale'}
                   </button>
                   <button
                     type="button"

@@ -1039,12 +1039,12 @@ export function SettingsScreen({
           Sinu isiklikud treeningkavad. Saad ise kavasid ja nädalaid muuta. Nädalapäevale vali
           treeningkava (nt Tõuke = esmaspäev).
         </p>
-        {hasCompletedHistory(state) && (
+        <p className="muted small">
+          Kui kava kaob, saab selle treeningajaloost või nädala arhiivist tagasi. See koht on igal
+          kontol, kellel on tehtud treeninguid.
+        </p>
+        {hasCompletedHistory(state) ? (
           <>
-            <p className="muted small">
-              Kui näidiskava kirjutas sinu harjutused üle, saab kava tagasi panna eelmiste treeningute
-              järgi — samad harjutused, raskused ja nädalapäevad.
-            </p>
             <button
               type="button"
               className="btn btn-primary full"
@@ -1059,9 +1059,13 @@ export function SettingsScreen({
               </p>
             )}
             {!hasCustomPlans(state.plans) && !state.plans.some((plan) => isUnnamedPlan(plan)) && (
-              <p className="muted small">Praegu on ees näidiskava. Taastamine võtab viimase esmaspäeva, kolmapäeva ja reede logid.</p>
+              <p className="muted small">
+                Praegu on ees näidiskava. Taastamine võtab viimase esmaspäeva, kolmapäeva ja reede logid.
+              </p>
             )}
           </>
+        ) : (
+          <p className="muted small">Treeningajalugu on veel tühi — nupp ilmub pärast esimest tehtud trenni.</p>
         )}
         <WeeklyArchiveRestore state={state} onChange={onChange} />
       </section>
