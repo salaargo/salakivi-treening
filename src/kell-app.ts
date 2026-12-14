@@ -1623,9 +1623,9 @@ function applyWatchFaceClass(): void {
   const galaxy = watchKindParam() === 'galaxy'
   document.documentElement.classList.toggle('round-face', galaxy)
   document.documentElement.classList.toggle('square-face', !galaxy)
-  if (galaxy && /kell\.html$/i.test(location.pathname)) {
+  if (galaxy && /(kell|gk)\.html$/i.test(location.pathname)) {
     try {
-      location.replace(location.pathname.replace(/kell\.html$/i, 'gk.html') + location.search + location.hash)
+      location.replace(location.pathname.replace(/(kell|gk)\.html$/i, 'g2.html') + location.search + location.hash)
     } catch {
       /* ignore */
     }

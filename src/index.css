@@ -1697,17 +1697,17 @@ html.is-watch .app-shell {
 }
 
 html.is-watch .watch-clock {
-  font-size: 28vw;
+  font-size: 14vw;
   line-height: 1;
 }
 
 html.is-watch .watch-remain-row {
-  font-size: 13vw;
+  font-size: 6.5vw;
 }
 
 html.is-watch .watch-pair-btn {
-  font-size: 12vw;
-  min-height: 18vw;
+  font-size: 6vw;
+  min-height: 9vw;
 }
 
 html.is-watch .watch-remain-name {
@@ -1715,12 +1715,12 @@ html.is-watch .watch-remain-name {
 }
 
 html.is-watch .watch-wait {
-  font-size: 11vw;
+  font-size: 5.5vw;
 }
 
 html.is-watch .btn-tehtud-lg {
-  min-height: 20vw;
-  font-size: 16vw;
+  min-height: 10vw;
+  font-size: 8vw;
 }
 
 html.is-watch .watch-face-square .watch-clock {
