@@ -1271,6 +1271,7 @@ function paintPinPad(root: HTMLElement): void {
     })
     .join('')
   root.innerHTML =
+    '<div class="list">' +
     '<p class="title">Salakivi kell</p>' +
     '<p class="sub" id="kell-sub">' +
     esc(subText) +
@@ -1283,7 +1284,8 @@ function paintPinPad(root: HTMLElement): void {
     '</div>' +
     '<p class="err" id="kell-err">' +
     esc(errorText) +
-    '</p>'
+    '</p>' +
+    '</div>'
 }
 
 function newCmd(
@@ -1411,6 +1413,29 @@ function runCommand(
   }
 }
 
+function pairRowHtml(
+  dataAttr: string,
+  on: boolean,
+  name: string,
+  weightKg: number | undefined,
+  left: number,
+): string {
+  return (
+    '<button type="button" class="pair' +
+    (on ? ' on' : '') +
+    '" ' +
+    dataAttr +
+    '><span class="nm">' +
+    esc(name) +
+    '</span><span class="meta">' +
+    (weightKg != null && weightKg > 0 ? '<b>' + weightKg + ' kg</b>' : '<span></span>') +
+    '<strong>' +
+    left +
+    (left === 1 ? ' seeria' : ' seeriat') +
+    '</strong></span></button>'
+  )
+}
+
 function paint(): void {
   const root = document.getElementById('app')
   if (!root) return
@@ -1481,49 +1506,24 @@ function paint(): void {
     return
   }
   lastPaintKey = paintKey
-  const parts: string[] = []
+  const list: string[] = []
+  const dock: string[] = []
 
   if (resting) {
-    parts.push('<p class="clock" id="kell-clock">' + formatClock(left) + '</p>')
+    list.push('<p class="clock" id="kell-clock">' + formatClock(left) + '</p>')
   }
 
   if (snap && flow !== 'idle' && flow !== 'sauna') {
     catalog.forEach(function (item) {
       const on = selectedIdx.indexOf(item.index) >= 0
-      parts.push(
-        '<button type="button" class="pair' +
-          (on ? ' on' : '') +
-          '" data-pick-index="' +
-          item.index +
-          '"><span class="nm">' +
-          esc(item.name) +
-          '</span><span class="meta">' +
-          (item.weightKg != null && item.weightKg > 0 ? '<b>' + item.weightKg + ' kg</b>' : '<span></span>') +
-          '<strong>' +
-          item.left +
-          (item.left === 1 ? ' seeria' : ' seeriat') +
-          '</strong></span></button>',
-      )
+      list.push(pairRowHtml('data-pick-index="' + item.index + '"', on, item.name, item.weightKg, item.left))
     })
     pair.forEach(function (item) {
       const on = item.slot === (snap && snap.activeSlot != null ? snap.activeSlot : 0)
-      parts.push(
-        '<button type="button" class="pair' +
-          (on ? ' on' : '') +
-          '" data-slot="' +
-          item.slot +
-          '"><span class="nm">' +
-          esc(item.name) +
-          '</span><span class="meta">' +
-          (item.weightKg != null && item.weightKg > 0 ? '<b>' + item.weightKg + ' kg</b>' : '<span></span>') +
-          '<strong>' +
-          item.left +
-          (item.left === 1 ? ' seeria' : ' seeriat') +
-          '</strong></span></button>',
-      )
+      list.push(pairRowHtml('data-slot="' + item.slot + '"', on, item.name, item.weightKg, item.left))
     })
     if (catalog.length === 0 && pair.length === 0 && snap.exerciseName) {
-      parts.push(
+      list.push(
         '<p class="wait">' +
           esc(snap.exerciseName) +
           (snap.weightKg != null && snap.weightKg > 0 ? ' · ' + snap.weightKg + ' kg' : '') +
@@ -1534,25 +1534,27 @@ function paint(): void {
   }
 
   if (canStart && !showTehtud && !resting) {
-    parts.push('<button class="start" id="kell-start" type="button">Start</button>')
+    dock.push('<button class="start" id="kell-start" type="button">Start</button>')
   }
   if (showTehtud) {
-    parts.push('<button class="tehtud" id="kell-tehtud" type="button">Tehtud</button>')
+    dock.push('<button class="tehtud" id="kell-tehtud" type="button">Tehtud</button>')
   }
   if (flow === 'pick' && catalog.length === 0 && pair.length === 0 && !(snap && snap.exerciseName)) {
-    parts.push('<p class="wait">Vali harjutus telefonis</p>')
+    list.push('<p class="wait">Vali harjutus telefonis</p>')
   }
-  if (flow === 'sauna') parts.push('<p class="start sauna-mark">Sauna</p>')
+  if (flow === 'sauna') dock.push('<p class="start sauna-mark">Sauna</p>')
   if (!snap || flow === 'idle') {
-    parts.push('<p class="title">Salakivi kell</p>')
-    parts.push(
-      '<p class="sub">Hoia treeningäpp telefonis lahti. Ootan treeningu seisu…</p>',
-    )
-    parts.push('<button type="button" class="ghost" id="kell-repair">Ühenda uuesti</button>')
+    list.push('<p class="title">Salakivi kell</p>')
+    list.push('<p class="sub">Hoia treeningäpp telefonis lahti. Ootan treeningu seisu…</p>')
+    list.push('<button type="button" class="ghost" id="kell-repair">Ühenda uuesti</button>')
   }
-  if (errorText) parts.push('<p class="err">' + esc(errorText) + '</p>')
+  if (errorText) list.push('<p class="err">' + esc(errorText) + '</p>')
 
-  root.innerHTML = parts.join('')
+  root.innerHTML =
+    '<div class="list">' +
+    list.join('') +
+    '</div>' +
+    (dock.length ? '<div class="dock">' + dock.join('') + '</div>' : '')
 }
 
 async function loop(): Promise<void> {
@@ -1623,9 +1625,9 @@ function applyWatchFaceClass(): void {
   const galaxy = watchKindParam() === 'galaxy'
   document.documentElement.classList.toggle('round-face', galaxy)
   document.documentElement.classList.toggle('square-face', !galaxy)
-  if (galaxy && /(kell|gk)\.html$/i.test(location.pathname)) {
+  if (galaxy && /(kell|gk|g2)\.html$/i.test(location.pathname)) {
     try {
-      location.replace(location.pathname.replace(/(kell|gk)\.html$/i, 'g2.html') + location.search + location.hash)
+      location.replace(location.pathname.replace(/(kell|gk|g2)\.html$/i, 'g3.html') + location.search + location.hash)
     } catch {
       /* ignore */
     }

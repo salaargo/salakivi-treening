@@ -49,7 +49,9 @@ function kellPlugin(mode: string): Plugin {
           urlPath === '/gk.html' ||
           urlPath === '/gk.html/' ||
           urlPath === '/g2.html' ||
-          urlPath === '/g2.html/'
+          urlPath === '/g2.html/' ||
+          urlPath === '/g3.html' ||
+          urlPath === '/g3.html/'
         ) {
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.setHeader('Cache-Control', 'no-store')
@@ -78,6 +80,7 @@ function kellPlugin(mode: string): Plugin {
       fs.writeFileSync(path.join(dist, 'kell.html'), html)
       fs.writeFileSync(path.join(dist, 'gk.html'), html)
       fs.writeFileSync(path.join(dist, 'g2.html'), html)
+      fs.writeFileSync(path.join(dist, 'g3.html'), html)
       fs.writeFileSync(path.join(dist, 'kell.js'), Buffer.from(bundleKell(env, true)))
     },
   }
