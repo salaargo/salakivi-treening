@@ -588,22 +588,15 @@ export function snapshotShouldReplace(
   ) {
     return false
   }
-  if (
-    incoming.flow === 'pick' &&
-    isWorkingFlow(current.flow) &&
-    openSelectionCount(incoming, current.session?.log) === 0 &&
-    snapshotSets(incoming) <= snapshotSets(current) &&
-    snapshotRev(incoming) <= snapshotRev(current)
-  ) {
-    return false
-  }
-
   const inSets = snapshotSets(incoming)
   const curSets = snapshotSets(current)
   if (incoming.flow === 'idle' && curSets > inSets) return false
 
   const sameDay = incoming.dateKey === current.dateKey
   if (inSets !== curSets) return inSets > curSets
+  if (sameDay && incoming.flow === 'pick' && isWorkingFlow(current.flow)) {
+    return false
+  }
 
   const inRev = snapshotRev(incoming)
   const curRev = snapshotRev(current)

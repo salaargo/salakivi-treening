@@ -243,7 +243,6 @@ export function WorkoutScreen({
   const lastTehtudAt = useRef<number | null>(boot.lastTehtudAt)
   const lastPublishAt = useRef(0)
   const liveEpochRef = useRef(boot.epoch)
-  const liveReadyRef = useRef(false)
   const sessionRevRef = useRef(boot.rev)
   const flowRef = useRef(flow)
   const logRef = useRef(log)
@@ -281,10 +280,19 @@ export function WorkoutScreen({
       const incoming = sanitizeLiveSession(reopenIncompleteSession(s))
       const local = logRef.current
       const logToUse = local ? mergeDayLogs(local, incoming.log) : incoming.log
+      const cleaned = sanitizeLiveSession({ ...incoming, log: logToUse })
+      const localWorking =
+        flowRef.current === 'ready' || flowRef.current === 'active' || flowRef.current === 'resting'
+      if (
+        localWorking &&
+        (cleaned.flow === 'pick' || cleaned.flow === 'idle') &&
+        completedSetCount(logToUse) <= completedSetCount(local)
+      ) {
+        return
+      }
       sessionRevRef.current = Math.max(incoming.rev ?? 0, sessionRevRef.current)
       if (epoch != null) liveEpochRef.current = epoch
       commitLog(logToUse)
-      const cleaned = sanitizeLiveSession({ ...incoming, log: logToUse })
       let nextFlow: Flow = cleaned.flow === 'idle' ? 'pick' : cleaned.flow
       let nextRestEnds = cleaned.restEndsAt ?? null
       let nextSelected = cleaned.selected
@@ -524,39 +532,27 @@ export function WorkoutScreen({
   }, [dateKey, hydrateSession])
 
   useEffect(() => {
-    if (isWatchMode()) {
-      liveReadyRef.current = true
-      return
-    }
+    if (isWatchMode()) return
     let cancelled = false
-    const markReady = () => {
-      if (cancelled || liveReadyRef.current) return
-      liveReadyRef.current = true
-      publishNowRef.current()
-    }
-    void pullRemoteSnapshot()
-      .then((snap) => {
-        if (cancelled) return
-        if (snap?.dateKey === dateKey) {
-          if (snap.epoch) liveEpochRef.current = snap.epoch
-          if (
-            snap.session &&
-            snapshotIsAhead(
-              snap,
-              sessionRevRef.current,
-              completedSetCount(logRef.current),
-              flowRef.current,
-            )
-          ) {
-            hydrateSession(snap.session, snap.epoch)
-          }
+    void pullRemoteSnapshot().then((snap) => {
+      if (cancelled) return
+      if (snap?.dateKey === dateKey) {
+        if (snap.epoch) liveEpochRef.current = snap.epoch
+        if (
+          snap.session &&
+          snapshotIsAhead(
+            snap,
+            sessionRevRef.current,
+            completedSetCount(logRef.current),
+            flowRef.current,
+          )
+        ) {
+          hydrateSession(snap.session, snap.epoch)
         }
-      })
-      .finally(markReady)
-    const timeout = window.setTimeout(markReady, 1400)
+      }
+    })
     return () => {
       cancelled = true
-      window.clearTimeout(timeout)
     }
   }, [dateKey, hydrateSession])
 
@@ -601,7 +597,6 @@ export function WorkoutScreen({
   useEffect(() => {
     if (isWatchMode()) return
     const publish = (_evenIfHidden = false) => {
-      if (!liveReadyRef.current) return
       if (!log) return
       const session = sanitizeLiveSession({
         v: 2,
@@ -740,8 +735,17 @@ export function WorkoutScreen({
       }
       const remote = getLatestLiveSnapshot()
       if (cmd.rev != null && remote?.session && (remote.session.rev ?? 0) >= cmd.rev) {
-        hydrateSession(remote.session, remote.epoch)
-        return
+        if (
+          snapshotIsAhead(
+            remote,
+            sessionRevRef.current,
+            completedSetCount(logRef.current),
+            flowRef.current,
+          )
+        ) {
+          hydrateSession(remote.session, remote.epoch)
+          return
+        }
       }
       let applied = false
       if (cmd.type === 'start' && handlers.flow === 'pick') {
@@ -1267,7 +1271,7 @@ export function WorkoutScreen({
     onPickIndex: (index: number) => {
       const exercise = liveExercises[index]
       if (!exercise || isExerciseDone(dayLog, exercise.id)) return
-      if (flow !== 'pick' && flow !== 'ready') return
+      if (flow !== 'pick') return
       bumpSessionRev()
       setSelected((prev) => {
         const open = prev.filter((i) => {

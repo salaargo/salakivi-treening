@@ -410,6 +410,12 @@ export default function App() {
         <p className="cloud-banner error">Pilve salvestamine ebaõnnestus. Proovi uuesti.</p>
       )}
 
+      {cloud && watchPin && screen.name !== 'home' && screen.name !== 'settings' && (
+        <p className="app-watch-pin" role="status">
+          Kella kood <strong>{watchPin}</strong>
+        </p>
+      )}
+
       {screen.name === 'home' && (
         <HomeScreen
           planName={spotlight?.plan.name ?? 'Kava'}
@@ -420,8 +426,10 @@ export default function App() {
               : 'Lisa kavad ja pane need nädalapäevadele.'
           }
           userName={cloud ? displayName || undefined : undefined}
-          watchPin={cloud && watchKind && watchPin ? watchPin : undefined}
-          watchPinLabel={watchKind === 'galaxy' ? 'Galaxy Watch kood' : 'Apple Watch kood'}
+          watchPin={cloud && watchPin ? watchPin : undefined}
+          watchPinLabel={
+            watchKind === 'galaxy' ? 'Galaxy Watch kood' : watchKind === 'apple' ? 'Apple Watch kood' : 'Kella kood'
+          }
           onTrain={() => setScreen({ name: 'train-choice' })}
           onSettings={() => setScreen({ name: 'settings' })}
           onStats={viewport.isDesktop ? () => setScreen({ name: 'stats' }) : undefined}
@@ -490,6 +498,7 @@ export default function App() {
           isAdmin={cloud && isAdminEmail(userEmail)}
           onStats={() => setScreen({ name: 'stats' })}
           watchKind={watchKind}
+          watchPin={cloud && watchPin ? watchPin : undefined}
           onWatchKindChange={(kind) => {
             saveWatchKind(kind)
             setWatchKind(kind)

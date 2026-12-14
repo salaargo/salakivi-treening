@@ -224,4 +224,18 @@ describe('kolmas harjutus pärast esimest paari', () => {
     expect(snapshotShouldReplace(web, phone)).toBe(false)
     expect(snapshotShouldReplace(phone, web)).toBe(true)
   })
+
+  it('kõrgema rev-iga valik ei visake seeriate tegemist valikusse tagasi', () => {
+    const working = snapOf(session({ flow: 'ready', selected: [2], rev: 10 }, [4, 4, 1, 0]))
+    const pick = snapOf(session({ flow: 'pick', selected: [], rev: 20 }, [4, 4, 1, 0]), {
+      at: Date.now() + 2000,
+    })
+    expect(snapshotShouldReplace(pick, working)).toBe(false)
+  })
+
+  it('valik rohkemate seeriatega võidab, kui harjutus lõpetati teises seadmes', () => {
+    const working = snapOf(session({ flow: 'active', selected: [2], rev: 10 }, [4, 4, 1, 0]))
+    const pick = snapOf(session({ flow: 'pick', selected: [], rev: 11 }, [4, 4, 4, 0]))
+    expect(snapshotShouldReplace(pick, working)).toBe(true)
+  })
 })

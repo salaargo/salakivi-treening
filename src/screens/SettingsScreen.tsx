@@ -49,6 +49,7 @@ interface SettingsScreenProps {
   onStats?: () => void
   watchKind?: WatchKind | null
   onWatchKindChange?: (kind: WatchKind) => void
+  watchPin?: string
   initialPlanId?: string
 }
 
@@ -120,6 +121,7 @@ export function SettingsScreen({
   onStats,
   watchKind = null,
   onWatchKindChange,
+  watchPin,
   initialPlanId,
 }: SettingsScreenProps) {
   const [editingPlanId, setEditingPlanId] = useState<string | null>(initialPlanId ?? null)
@@ -959,9 +961,11 @@ export function SettingsScreen({
       <section className="settings-block">
         <h3>Nutikell</h3>
         <p className="muted small">
-          Vali kell. Mõlemal kellal on sama 6-kohaline kood avalehel. Treeningu ajal saad kellast valida
-          järelejäänud harjutusi.
+          Toksa kellas see kood. See on nähtav avalehel ja treeningu ajal. Mõlemal kellal on sama kood.
         </p>
+        {(watchPin || applePin || galaxyPin) && (
+          <p className="apple-pin">{watchPin || applePin || galaxyPin}</p>
+        )}
         <div className="watch-kind-row">
           <button
             type="button"
