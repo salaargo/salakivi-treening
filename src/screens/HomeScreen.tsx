@@ -7,6 +7,7 @@ interface HomeScreenProps {
   phaseHint: string
   userName?: string
   watchPin?: string
+  watchPinLabel?: string
   compact?: boolean
 }
 
@@ -19,6 +20,7 @@ export function HomeScreen({
   phaseHint,
   userName,
   watchPin,
+  watchPinLabel = 'Apple Watch kood',
   compact = false,
 }: HomeScreenProps) {
   return (
@@ -37,7 +39,7 @@ export function HomeScreen({
         <p className="muted">{phaseHint}</p>
         {watchPin && (
           <p className="home-watch-pin">
-            Apple Watch kood
+            {watchPinLabel}
             <strong>{watchPin}</strong>
           </p>
         )}

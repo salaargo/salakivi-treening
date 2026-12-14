@@ -251,7 +251,6 @@ async function persistCloud(snap: LiveSnapshot): Promise<void> {
       } else {
         const existingSnap = data?.snap as LiveSnapshot | undefined
         if (existingSnap?.v === 1 && !snapshotShouldReplace(snap, existingSnap)) {
-          applySnap(existingSnap)
           return
         }
         const { error } = await supabase.from(TABLE).upsert(

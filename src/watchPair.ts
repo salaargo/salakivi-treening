@@ -1,12 +1,12 @@
 import type { RealtimeChannel, Session } from '@supabase/supabase-js'
 import { getSupabase, isCloudEnabled } from './lib/supabase'
 import { getLatestLiveSnapshot, type LiveSnapshot } from './live/remote'
-import { watchUrl } from './orientation'
+import { watchUrl, type WatchFace } from './orientation'
 import { todayKey } from './storage'
 
 const LOCAL_PAIR_KEY = 'salakivi-watch-pair-v1'
 
-export const WATCH_PAIR_SQL = `-- Apple Watchi lühike paarikood. Supabase → SQL Editor → Run (üks kord).
+export const WATCH_PAIR_SQL = `-- Kella (Apple / Galaxy) lühike paarikood. Supabase → SQL Editor → Run (üks kord).
 
 create table if not exists public.watch_pair (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -151,12 +151,23 @@ export function watchRelayUrl(token: string): string {
   return 'https://ntfy.sh/skw-' + token
 }
 
-export async function appleWatchPairUrl(userId: string): Promise<{ href: string; token: string; needsSql: boolean }> {
+export async function watchPairUrlForFace(
+  userId: string,
+  face: WatchFace,
+): Promise<{ href: string; token: string; needsSql: boolean }> {
   const { token, needsSql } = await ensureWatchPairToken(userId)
-  const url = new URL(watchUrl('square'))
+  const url = new URL(watchUrl(face))
   url.searchParams.set('p', token)
   url.searchParams.set('v', Date.now().toString(36))
   return { href: url.toString(), token, needsSql }
+}
+
+export async function appleWatchPairUrl(userId: string): Promise<{ href: string; token: string; needsSql: boolean }> {
+  return watchPairUrlForFace(userId, 'square')
+}
+
+export async function galaxyWatchPairUrl(userId: string): Promise<{ href: string; token: string; needsSql: boolean }> {
+  return watchPairUrlForFace(userId, 'round')
 }
 
 function slimSnap(snap: LiveSnapshot | null): Record<string, unknown> | null {
@@ -217,7 +228,7 @@ function authPayload(session: Session): { a: string; r: string; u: string } {
   }
 }
 
-/** Saadab kella paarikoodile sessiooni, kuni Apple Watch jõuab lingi avada. */
+/** Saadab kella paarikoodile sessiooni, kuni Apple/Galaxy Watch jõuab lingi avada. */
 export function startWatchPairBeacon(userId: string): () => void {
   if (!isCloudEnabled() || !userId) return () => {}
   const supabase = getSupabase()

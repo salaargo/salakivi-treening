@@ -291,10 +291,16 @@ export function WatchRemoteScreen({ snap, face, needsLogin = false, onLogin }: W
                       className={`watch-pair-btn ${on ? 'is-next' : ''}`}
                       onClick={() => dispatchWatchCommand('pick-index', { index: part.index })}
                     >
-                      <span>{part.name}</span>
-                      <span>
-                        {part.weightKg ? `${part.weightKg} kg · ` : ''}
-                        {part.left} {part.left === 1 ? 'seeria' : 'seeriat'}
+                      <span className="watch-remain-name">{part.name}</span>
+                      <span className="watch-pair-meta">
+                        {part.weightKg != null && part.weightKg > 0 ? (
+                          <b className="watch-pair-kg">{part.weightKg} kg</b>
+                        ) : (
+                          <span />
+                        )}
+                        <strong>
+                          {part.left} {part.left === 1 ? 'seeria' : 'seeriat'}
+                        </strong>
                       </span>
                     </button>
                   )

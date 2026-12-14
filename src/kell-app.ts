@@ -44,6 +44,10 @@ function searchParams(): URLSearchParams {
   return params
 }
 
+function watchKindParam(): 'apple' | 'galaxy' {
+  return searchParams().get('kell') === 'galaxy' ? 'galaxy' : 'apple'
+}
+
 function persistPair(code: string): void {
   try {
     localStorage.setItem(PAIR_KEY, code)
@@ -51,7 +55,11 @@ function persistPair(code: string): void {
     /* ignore */
   }
   try {
-    history.replaceState(null, '', location.pathname + '?kell=apple&p=' + encodeURIComponent(code))
+    history.replaceState(
+      null,
+      '',
+      location.pathname + '?kell=' + watchKindParam() + '&p=' + encodeURIComponent(code),
+    )
   } catch {
     /* ignore */
   }
@@ -1600,6 +1608,11 @@ window.addEventListener('pageshow', onWatchResume)
 window.addEventListener('focus', onWatchResume)
 window.addEventListener('pagehide', flushPending)
 
+function applyWatchFaceClass(): void {
+  document.documentElement.classList.add(watchKindParam() === 'galaxy' ? 'round-face' : 'square-face')
+}
+
+applyWatchFaceClass()
 bindApp()
 if (pairCode) {
   connectRelay()

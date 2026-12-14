@@ -227,8 +227,7 @@ export default function App() {
   }, [userId])
 
   useEffect(() => {
-    if (!cloud || !userId || watchMode || watchKind !== 'apple') {
-      if (watchKind !== 'apple') setWatchPin('')
+    if (!cloud || !userId || watchMode) {
       return
     }
     void ensureWatchPairToken(userId).then((row) => setWatchPin(row.token))
@@ -238,7 +237,7 @@ export default function App() {
       stopBeacon()
       stopRelay()
     }
-  }, [cloud, userId, watchMode, watchKind])
+  }, [cloud, userId, watchMode])
 
   useEffect(() => {
     if (!watchMode) return
@@ -421,7 +420,8 @@ export default function App() {
               : 'Lisa kavad ja pane need nädalapäevadele.'
           }
           userName={cloud ? displayName || undefined : undefined}
-          watchPin={cloud && watchKind === 'apple' ? watchPin || undefined : undefined}
+          watchPin={cloud && watchKind && watchPin ? watchPin : undefined}
+          watchPinLabel={watchKind === 'galaxy' ? 'Galaxy Watch kood' : 'Apple Watch kood'}
           onTrain={() => setScreen({ name: 'train-choice' })}
           onSettings={() => setScreen({ name: 'settings' })}
           onStats={viewport.isDesktop ? () => setScreen({ name: 'stats' }) : undefined}

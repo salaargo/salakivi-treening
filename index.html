@@ -33,7 +33,7 @@
         var isWatch = /(?:\?|&)kell=(?:1|galaxy|apple)(?:&|$)/.test(search)
         if (!isWatch) return
         document.documentElement.className += ' is-watch'
-        if (/(?:\?|&)kell=apple(?:&|$)/.test(search) && !/kell\.html/i.test(location.pathname)) {
+        if (/(?:\?|&)kell=(?:apple|galaxy)(?:&|$)/.test(search) && !/kell\.html/i.test(location.pathname)) {
           var path = location.pathname.replace(/index\.html$/i, '')
           if (path.slice(-1) !== '/') path += '/'
           location.replace(path + 'kell.html' + search)

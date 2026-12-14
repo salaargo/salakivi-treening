@@ -201,4 +201,27 @@ describe('kolmas harjutus pärast esimest paari', () => {
     const pick = session({ flow: 'pick', selected: [], rev: 13 })
     expect(snapshotShouldReplace(snapOf(pick), snapOf(done))).toBe(false)
   })
+
+  it('veebi uus boot-epoch ei kirjuta telefoni kõrgema rev-iga trenni üle', () => {
+    const phone = snapOf(session({ flow: 'pick', selected: [2], rev: 12 }), { epoch: 100 })
+    const web = snapOf(session({ flow: 'pick', selected: [], rev: 0 }), {
+      epoch: 900,
+      at: Date.now() + 5000,
+    })
+    expect(snapshotShouldReplace(web, phone)).toBe(false)
+  })
+
+  it('kella rohkem seeriaid võidab vanema epochiga veebi seisu', () => {
+    const watch = snapOf(session({ flow: 'pick', selected: [], rev: 9 }, [4, 4, 1, 0]), { epoch: 100 })
+    const web = snapOf(session({ flow: 'pick', selected: [], rev: 8 }, [4, 4, 0, 0]), { epoch: 500 })
+    expect(snapshotShouldReplace(watch, web)).toBe(true)
+    expect(snapshotShouldReplace(web, watch)).toBe(false)
+  })
+
+  it('sama seeriate arvuga võidab kõrgem rev, mitte uuem epoch', () => {
+    const phone = snapOf(session({ flow: 'ready', selected: [2], rev: 11 }, [4, 4, 1, 0]), { epoch: 100 })
+    const web = snapOf(session({ flow: 'pick', selected: [], rev: 7 }, [4, 4, 1, 0]), { epoch: 800 })
+    expect(snapshotShouldReplace(web, phone)).toBe(false)
+    expect(snapshotShouldReplace(phone, web)).toBe(true)
+  })
 })

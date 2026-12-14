@@ -548,8 +548,8 @@ export function snapshotDateRank(incoming?: string, current?: string): number {
 }
 
 /**
- * Uus treeningpäev võidab alati. Sama päeva sees võidab kõrgem epoch,
- * siis seeriad/rev — mitte seadme oma loendur ega värskem timestamp vanal seisul.
+ * Uus treeningpäev võidab alati. Sama päeva sees võidavad tehtud seeriad,
+ * siis rev (käsud) — mitte teise seadme uus boot-epoch ega värskem timestamp vanal seisul.
  */
 export function snapshotShouldReplace(
   incoming: RankedSnapshot | null | undefined,
@@ -602,18 +602,11 @@ export function snapshotShouldReplace(
   const curSets = snapshotSets(current)
   if (incoming.flow === 'idle' && curSets > inSets) return false
 
-  const inEpoch = incoming.epoch ?? 0
-  const curEpoch = current.epoch ?? 0
-  if (inEpoch !== curEpoch) {
-    if (incoming.dateKey === current.dateKey && inSets < curSets) return false
-    return inEpoch > curEpoch
-  }
-
+  const sameDay = incoming.dateKey === current.dateKey
   if (inSets !== curSets) return inSets > curSets
 
   const inRev = snapshotRev(incoming)
   const curRev = snapshotRev(current)
-  const sameDay = incoming.dateKey === current.dateKey
   if (
     sameDay &&
     current.flow === 'pick' &&
@@ -625,6 +618,24 @@ export function snapshotShouldReplace(
   if (inRev !== curRev) return inRev > curRev
   if (sameDay && current.flow === 'pick' && isWorkingFlow(incoming.flow) && !incomingHasOpenSelection(incoming, current)) {
     return false
+  }
+
+  const inEpoch = incoming.epoch ?? 0
+  const curEpoch = current.epoch ?? 0
+  if (inEpoch !== curEpoch) {
+    if (sameDay && isWorkingFlow(current.flow) && !isWorkingFlow(incoming.flow) && incoming.flow !== 'sauna') {
+      return false
+    }
+    if (
+      sameDay &&
+      incoming.flow === 'pick' &&
+      current.flow === 'pick' &&
+      openSelectionCount(current) > 0 &&
+      openSelectionCount(incoming, current.session?.log) === 0
+    ) {
+      return false
+    }
+    return inEpoch > curEpoch
   }
 
   const dt = (incoming.at ?? 0) - (current.at ?? 0)

@@ -32,7 +32,7 @@ import { hasCustomPlans, isUnnamedExerciseName, isUnnamedPlan } from '../seed/st
 import { watchUrl } from '../orientation'
 import type { WatchKind } from '../watchKind'
 import { getSupabase } from '../lib/supabase'
-import { appleWatchPairUrl, publishWatchPairAuth } from '../watchPair'
+import { appleWatchPairUrl, galaxyWatchPairUrl, publishWatchPairAuth } from '../watchPair'
 import { saveDisplayName } from '../cloud/sync'
 import { AdminUsersPanel } from './AdminUsersPanel'
 
@@ -133,7 +133,8 @@ export function SettingsScreen({
   const editingPhase = state.phases.find((p) => p.id === editingPhaseId) ?? null
   const totalCycleWeeks = cycleWeeks(state.phases)
   const phaseProgress = getPhaseProgress(state)
-  const galaxyHref = watchUrl('round')
+  const [galaxyHref, setGalaxyHref] = useState(() => watchUrl('round'))
+  const [galaxyPin, setGalaxyPin] = useState('')
   const [appleHref, setAppleHref] = useState(() => watchUrl('square'))
   const [applePin, setApplePin] = useState('')
 
@@ -141,16 +142,22 @@ export function SettingsScreen({
     if (!userId) {
       setAppleHref(watchUrl('square'))
       setApplePin('')
+      setGalaxyHref(watchUrl('round'))
+      setGalaxyPin('')
       return
     }
     void (async () => {
       try {
-        const next = await appleWatchPairUrl(userId)
-        setAppleHref(next.href)
-        setApplePin(next.token)
+        const [apple, galaxy] = await Promise.all([appleWatchPairUrl(userId), galaxyWatchPairUrl(userId)])
+        setAppleHref(apple.href)
+        setApplePin(apple.token)
+        setGalaxyHref(galaxy.href)
+        setGalaxyPin(galaxy.token)
       } catch {
         setAppleHref(watchUrl('square'))
         setApplePin('')
+        setGalaxyHref(watchUrl('round'))
+        setGalaxyPin('')
       }
     })()
   }, [userId])
@@ -159,26 +166,33 @@ export function SettingsScreen({
     setNameDraft(displayName)
   }, [displayName])
 
-  async function copyAppleLink() {
+  async function copyWatchLink(face: 'apple' | 'galaxy') {
     if (!userId) {
-      window.alert('Logi enne telefonis sisse, siis kopeeri Apple link uuesti.')
+      window.alert('Logi enne telefonis sisse, siis kopeeri kella link uuesti.')
       return
     }
     try {
-      const next = await appleWatchPairUrl(userId)
-      setAppleHref(next.href)
-      setApplePin(next.token)
+      const next = face === 'apple' ? await appleWatchPairUrl(userId) : await galaxyWatchPairUrl(userId)
+      if (face === 'apple') {
+        setAppleHref(next.href)
+        setApplePin(next.token)
+      } else {
+        setGalaxyHref(next.href)
+        setGalaxyPin(next.token)
+      }
       const supabase = getSupabase()
       const session = (await supabase.auth.getSession()).data.session
       if (session) await publishWatchPairAuth(next.token, session)
       await navigator.clipboard?.writeText(next.href)
+      const name = face === 'apple' ? 'Apple Watchi' : 'Galaxy Watchi'
       window.alert(
-        'Apple Watchi kood: ' +
+        name +
+          ' kood: ' +
           next.token +
           '. Ava kellas Salakivi kell ja toksa kood, või saada lühike link. Hoia treeningäpp telefonis lahti.',
       )
     } catch {
-      window.alert(appleHref)
+      window.alert(face === 'apple' ? appleHref : galaxyHref)
     }
   }
 
@@ -944,7 +958,10 @@ export function SettingsScreen({
 
       <section className="settings-block">
         <h3>Nutikell</h3>
-        <p className="muted small">Vali, millist kella kasutad. Avalehel näidatakse koodi ainult Apple Watchi puhul.</p>
+        <p className="muted small">
+          Vali kell. Mõlemal kellal on sama 6-kohaline kood avalehel. Treeningu ajal saad kellast valida
+          järelejäänud harjutusi.
+        </p>
         <div className="watch-kind-row">
           <button
             type="button"
@@ -963,20 +980,15 @@ export function SettingsScreen({
         </div>
         {watchKind === 'galaxy' && (
           <div className="home-actions">
-            <p className="muted small">Ava see link kella brauseris.</p>
+            <p className="muted small">
+              Toksa kellas see kood või ava link kella internetibrauseris. Hoia treeningäpp telefonis lahti.
+              Treeningu ajal näitab kell järelejäänud harjutusi — toksa harjutus, siis Start.
+            </p>
+            {galaxyPin && <p className="apple-pin">{galaxyPin}</p>}
             <a className="btn btn-secondary full" href={galaxyHref}>
               Ava Galaxy Watchi vaade
             </a>
-            <button
-              type="button"
-              className="btn btn-ghost full"
-              onClick={() => {
-                void navigator.clipboard?.writeText(galaxyHref).then(
-                  () => window.alert('Galaxy Watchi link on kopeeritud.'),
-                  () => window.alert(galaxyHref),
-                )
-              }}
-            >
+            <button type="button" className="btn btn-ghost full" onClick={() => void copyWatchLink('galaxy')}>
               Kopeeri Galaxy link
             </button>
           </div>
@@ -992,7 +1004,7 @@ export function SettingsScreen({
             <a className="btn btn-secondary full" href={appleHref}>
               Ava Apple Watchi vaade
             </a>
-            <button type="button" className="btn btn-ghost full" onClick={() => void copyAppleLink()}>
+            <button type="button" className="btn btn-ghost full" onClick={() => void copyWatchLink('apple')}>
               Kopeeri Apple link
             </button>
           </div>

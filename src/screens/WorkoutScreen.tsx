@@ -243,6 +243,7 @@ export function WorkoutScreen({
   const lastTehtudAt = useRef<number | null>(boot.lastTehtudAt)
   const lastPublishAt = useRef(0)
   const liveEpochRef = useRef(boot.epoch)
+  const liveReadyRef = useRef(false)
   const sessionRevRef = useRef(boot.rev)
   const flowRef = useRef(flow)
   const logRef = useRef(log)
@@ -281,7 +282,7 @@ export function WorkoutScreen({
       const local = logRef.current
       const logToUse = local ? mergeDayLogs(local, incoming.log) : incoming.log
       sessionRevRef.current = Math.max(incoming.rev ?? 0, sessionRevRef.current)
-      if (epoch != null && epoch > liveEpochRef.current) liveEpochRef.current = epoch
+      if (epoch != null) liveEpochRef.current = epoch
       commitLog(logToUse)
       const cleaned = sanitizeLiveSession({ ...incoming, log: logToUse })
       let nextFlow: Flow = cleaned.flow === 'idle' ? 'pick' : cleaned.flow
@@ -522,6 +523,43 @@ export function WorkoutScreen({
     })
   }, [dateKey, hydrateSession])
 
+  useEffect(() => {
+    if (isWatchMode()) {
+      liveReadyRef.current = true
+      return
+    }
+    let cancelled = false
+    const markReady = () => {
+      if (cancelled || liveReadyRef.current) return
+      liveReadyRef.current = true
+      publishNowRef.current()
+    }
+    void pullRemoteSnapshot()
+      .then((snap) => {
+        if (cancelled) return
+        if (snap?.dateKey === dateKey) {
+          if (snap.epoch) liveEpochRef.current = snap.epoch
+          if (
+            snap.session &&
+            snapshotIsAhead(
+              snap,
+              sessionRevRef.current,
+              completedSetCount(logRef.current),
+              flowRef.current,
+            )
+          ) {
+            hydrateSession(snap.session, snap.epoch)
+          }
+        }
+      })
+      .finally(markReady)
+    const timeout = window.setTimeout(markReady, 1400)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timeout)
+    }
+  }, [dateKey, hydrateSession])
+
   function extendRest(seconds: number) {
     setRestEndsAt((t) => {
       const next = (t ?? Date.now()) + seconds * 1000
@@ -563,6 +601,7 @@ export function WorkoutScreen({
   useEffect(() => {
     if (isWatchMode()) return
     const publish = (_evenIfHidden = false) => {
+      if (!liveReadyRef.current) return
       if (!log) return
       const session = sanitizeLiveSession({
         v: 2,
@@ -600,6 +639,7 @@ export function WorkoutScreen({
     const id = window.setInterval(publish, 400)
     const catchUpFromWatch = () => {
       void pullRemoteSnapshot().then((snap) => {
+        if (snap?.dateKey === dateKey && snap.epoch) liveEpochRef.current = snap.epoch
         if (
           snap?.dateKey === dateKey &&
           snap.session &&

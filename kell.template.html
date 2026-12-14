@@ -169,6 +169,50 @@
         color: #ff7a6e;
         font-size: 13px;
       }
+      html.round-face,
+      html.round-face body {
+        height: 100%;
+        overflow: hidden;
+      }
+      html.round-face #app {
+        min-height: 100%;
+        max-height: 100%;
+        padding: 16% 14% 18%;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 5px;
+      }
+      html.round-face .clock {
+        font-size: 32px;
+      }
+      html.round-face .title {
+        font-size: 16px;
+      }
+      html.round-face .sub {
+        font-size: 12px;
+      }
+      html.round-face button {
+        min-height: 36px;
+        font-size: 16px;
+        border-radius: 12px;
+      }
+      html.round-face .pair {
+        min-height: 30px;
+        font-size: 13px;
+        padding: 4px 6px;
+        border-radius: 10px;
+      }
+      html.round-face .pad {
+        min-height: 38px;
+        font-size: 18px;
+        border-radius: 999px;
+      }
+      html.round-face .pad-grid {
+        gap: 6px;
+      }
+      html.round-face .pin {
+        font-size: 18px;
+      }
     </style>
   </head>
   <body>
