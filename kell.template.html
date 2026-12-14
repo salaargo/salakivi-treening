@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+      content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#0c100a" />
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
@@ -169,68 +169,81 @@
         color: #ff7a6e;
         font-size: 13px;
       }
+      /* vw, not px: Galaxy brauser kahandab ületäituva px-lehe tagasi samaks suuruseks. */
       html.round-face,
       html.round-face body {
+        width: 100%;
         height: 100%;
         overflow: hidden;
-        font-size: 64px;
+        font-size: 4.5vw;
+        text-size-adjust: 100%;
+        -webkit-text-size-adjust: 100%;
       }
       html.round-face #app {
+        width: 100%;
+        height: 100%;
         min-height: 100%;
         max-height: 100%;
-        padding: 12% 10% 14%;
+        padding: 8vw 9vw 10vw;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
-        gap: 10px;
+        gap: 1.8vw;
       }
       html.round-face .clock {
-        font-size: 128px;
+        font-size: 28vw;
+        line-height: 1;
       }
       html.round-face .title {
-        font-size: 64px;
+        font-size: 16vw;
+        line-height: 1.05;
       }
       html.round-face .sub {
-        font-size: 48px;
+        font-size: 11vw;
+        line-height: 1.15;
       }
       html.round-face button {
-        min-height: 144px;
-        font-size: 64px;
-        border-radius: 16px;
+        min-height: 18vw;
+        font-size: 14vw;
+        border-radius: 3vw;
+        padding: 2vw;
       }
       html.round-face .start,
       html.round-face .sauna-mark {
-        min-height: 144px;
-        font-size: 72px;
+        min-height: 20vw;
+        font-size: 16vw;
       }
       html.round-face .pair {
-        min-height: 120px;
-        font-size: 52px;
-        padding: 10px 12px;
-        border-radius: 14px;
+        min-height: 0;
+        font-size: 13vw;
+        padding: 2.2vw 2.6vw;
+        border-radius: 3vw;
       }
       html.round-face .pair .nm {
         white-space: normal;
+        font-size: 13vw;
+        line-height: 1.12;
       }
       html.round-face .pair .meta {
-        font-size: 44px;
+        font-size: 11vw;
       }
       html.round-face .ghost {
-        font-size: 44px;
-        min-height: 96px;
+        font-size: 11vw;
+        min-height: 14vw;
       }
       html.round-face .pad {
-        min-height: 112px;
-        font-size: 64px;
+        min-height: 16vw;
+        font-size: 14vw;
         border-radius: 999px;
       }
       html.round-face .pad-grid {
-        gap: 10px;
+        gap: 2vw;
       }
       html.round-face .pin {
-        font-size: 72px;
+        font-size: 18vw;
+        letter-spacing: 0.08em;
       }
       html.round-face .err {
-        font-size: 44px;
+        font-size: 9vw;
       }
     </style>
   </head>

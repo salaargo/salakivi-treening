@@ -44,8 +44,19 @@ function searchParams(): URLSearchParams {
   return params
 }
 
+function looksRoundWatch(): boolean {
+  const w = window.innerWidth || screen.width || 0
+  const h = window.innerHeight || screen.height || 0
+  if (w < 80 || h < 80) return true
+  const max = Math.max(w, h)
+  return max <= 560 && Math.abs(w - h) / max < 0.22
+}
+
 function watchKindParam(): 'apple' | 'galaxy' {
-  return searchParams().get('kell') === 'galaxy' ? 'galaxy' : 'apple'
+  const kell = searchParams().get('kell')
+  if (kell === 'galaxy') return 'galaxy'
+  if (kell === 'apple') return 'apple'
+  return looksRoundWatch() ? 'galaxy' : 'apple'
 }
 
 function persistPair(code: string): void {
@@ -1609,7 +1620,16 @@ window.addEventListener('focus', onWatchResume)
 window.addEventListener('pagehide', flushPending)
 
 function applyWatchFaceClass(): void {
-  document.documentElement.classList.add(watchKindParam() === 'galaxy' ? 'round-face' : 'square-face')
+  const galaxy = watchKindParam() === 'galaxy'
+  document.documentElement.classList.toggle('round-face', galaxy)
+  document.documentElement.classList.toggle('square-face', !galaxy)
+  if (galaxy && /kell\.html$/i.test(location.pathname)) {
+    try {
+      location.replace(location.pathname.replace(/kell\.html$/i, 'gk.html') + location.search + location.hash)
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 applyWatchFaceClass()

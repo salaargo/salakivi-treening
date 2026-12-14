@@ -19,7 +19,7 @@ export function watchUrl(face: WatchFace = 'round'): string {
   url.hash = ''
   url.search = ''
   const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')
-  url.pathname = base + 'kell.html'
+  url.pathname = base + (face === 'square' ? 'kell.html' : 'gk.html')
   url.searchParams.set('kell', face === 'square' ? 'apple' : 'galaxy')
   return url.toString()
 }

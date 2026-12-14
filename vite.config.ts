@@ -43,7 +43,12 @@ function kellPlugin(mode: string): Plugin {
     configureServer(server: ViteDevServer) {
       server.middlewares.use((req, res, next) => {
         const urlPath = req.url?.split('?')[0]
-        if (urlPath === '/kell.html' || urlPath === '/kell.html/') {
+        if (
+          urlPath === '/kell.html' ||
+          urlPath === '/kell.html/' ||
+          urlPath === '/gk.html' ||
+          urlPath === '/gk.html/'
+        ) {
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.setHeader('Cache-Control', 'no-store')
           res.end(template())
@@ -67,7 +72,9 @@ function kellPlugin(mode: string): Plugin {
     closeBundle() {
       const dist = path.resolve('dist')
       fs.mkdirSync(dist, { recursive: true })
-      fs.writeFileSync(path.join(dist, 'kell.html'), template())
+      const html = template()
+      fs.writeFileSync(path.join(dist, 'kell.html'), html)
+      fs.writeFileSync(path.join(dist, 'gk.html'), html)
       fs.writeFileSync(path.join(dist, 'kell.js'), Buffer.from(bundleKell(env, true)))
     },
   }
