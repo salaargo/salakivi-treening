@@ -28,6 +28,8 @@ export interface LiveSession {
   exercises: SessionExercise[]
   /** Iga Start/Tehtud/pausi-vahe. Vanem telefoni seis ei tohi uuemate käskude peale kirjutada. */
   rev?: number
+  /** Viimane kasutaja tegevus (mitte 400 ms republish). Uuem valik võidab kella vana Starti. */
+  actedAt?: number
 }
 
 function findExerciseLog(log: DayLog, exerciseId: string): ExerciseLog | undefined {
@@ -39,9 +41,9 @@ export function completedSetCount(log?: DayLog | null): number {
   return log.exercises.reduce((n, ex) => n + ex.sets.filter((s) => s.completed).length, 0)
 }
 
-function withRev(prev: LiveSession, next: LiveSession): LiveSession {
+function withRev(prev: LiveSession, next: LiveSession, now = Date.now()): LiveSession {
   if (next === prev) return prev
-  return { ...next, rev: (prev.rev ?? 0) + 1 }
+  return { ...next, rev: (prev.rev ?? 0) + 1, actedAt: now }
 }
 
 function nextIncompleteSet(log: DayLog, exerciseId: string): number {
@@ -395,10 +397,24 @@ export function applySessionCommand(
     if (index == null || index < 0 || !session.exercises[index]) return session
     const ex = session.exercises[index]
     if (!ex || isExerciseDone(session.log, ex.id)) return session
-    if (session.flow !== 'pick' && session.flow !== 'ready') return session
+    if (session.flow === 'sauna' || session.flow === 'idle') return session
     const kept = openSelectedIndexes({ ...session, selected: session.selected.filter((i) => i !== index) })
-    const selected = [...(kept.length >= 2 ? kept.slice(-1) : kept), index]
-    return withRev(session, { ...session, selected, activeSlot: 0, flow: 'pick' })
+    const selected =
+      session.flow === 'pick'
+        ? [...(kept.length >= 2 ? kept.slice(-1) : kept), index]
+        : [index]
+    return withRev(
+      session,
+      {
+        ...session,
+        selected,
+        activeSlot: 0,
+        flow: 'pick',
+        restEndsAt: undefined,
+        setStartedAt: null,
+      },
+      now,
+    )
   }
   if (type === 'select-slot') {
     const slot = extra?.slot
@@ -407,7 +423,7 @@ export function applySessionCommand(
     if (session.flow !== 'ready' && session.flow !== 'resting') return session
     let next = session
     if (next.flow === 'resting') next = endRest(next)
-    return withRev(session, { ...next, activeSlot: slot, flow: 'ready' })
+    return withRev(session, { ...next, activeSlot: slot, flow: 'ready' }, now)
   }
   if (type === 'start') {
     let next = session
@@ -420,12 +436,12 @@ export function applySessionCommand(
     if (next.flow === 'resting') next = endRest(next)
     if (next.flow !== 'ready') return session
     next = ensureSelectedLogs(next)
-    return withRev(session, recordStart(next, now))
+    return withRev(session, recordStart(next, now), now)
   }
-  if (type === 'tehtud') return withRev(session, applyTehtud(session, now))
+  if (type === 'tehtud') return withRev(session, applyTehtud(session, now), now)
   if (type === 'skip-rest') {
     if (session.flow !== 'resting') return session
-    return withRev(session, endRest(session))
+    return withRev(session, endRest(session), now)
   }
   return session
 }
@@ -522,6 +538,31 @@ function isWorkingFlow(flow?: LiveSession['flow']): boolean {
   return flow === 'ready' || flow === 'active' || flow === 'resting'
 }
 
+function openSelectionKey(
+  snap: RankedSnapshot | null | undefined,
+  logOverride?: DayLog,
+): string {
+  const session = snap?.session
+  if (!session) {
+    return (snap?.pairChoices ?? []).map((part) => `${part.slot}:${part.name}`).join('|')
+  }
+  return openSelectedIndexes({ ...session, log: logOverride ?? session.log }).join(',')
+}
+
+/** Telefoni värske toksamine uuele harjutusele võidab kella vana Starti; vana valikuekraan ei visake seeriat katki. */
+export function incomingPickShouldTakeOver(
+  incoming: RankedSnapshot | null | undefined,
+  current: RankedSnapshot | null | undefined,
+): boolean {
+  if (!incoming || incoming.flow !== 'pick' || !isWorkingFlow(current?.flow)) return false
+  const inOpen = openSelectionKey(incoming, current?.session?.log)
+  if (!inOpen) return false
+  if (inOpen === openSelectionKey(current)) return false
+  const inAct = incoming.session?.actedAt ?? 0
+  const curAct = current?.session?.actedAt ?? 0
+  return inAct > curAct + 80
+}
+
 /** Telefoni uus harjutusvalik — mitte juba lõpetatud paar, mis veel ready'na tiksub. */
 function incomingHasOpenSelection(incoming: RankedSnapshot, current: RankedSnapshot): boolean {
   return openSelectionCount(incoming, current.session?.log) > 0
@@ -594,8 +635,15 @@ export function snapshotShouldReplace(
 
   const sameDay = incoming.dateKey === current.dateKey
   if (inSets !== curSets) return inSets > curSets
+
+  const inAct = incoming.session?.actedAt ?? 0
+  const curAct = current.session?.actedAt ?? 0
+  if (sameDay && (inAct > 0 || curAct > 0) && inAct !== curAct) {
+    return inAct > curAct
+  }
+
   if (sameDay && incoming.flow === 'pick' && isWorkingFlow(current.flow)) {
-    return false
+    return incomingPickShouldTakeOver(incoming, current)
   }
 
   const inRev = snapshotRev(incoming)

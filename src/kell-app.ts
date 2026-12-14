@@ -527,6 +527,35 @@ function normalizeIncoming(incoming: LiveSnapshot): LiveSnapshot {
   return next
 }
 
+function applyIncomingCommand(cmd: {
+  id?: string
+  type?: string
+  slot?: number
+  index?: number
+  at?: number
+}): void {
+  if (!cmd || !snap?.session) return
+  if (cmd.type !== 'pick-index' && cmd.type !== 'select-slot') return
+  if (
+    outbox.some(function (item) {
+      return item.id === cmd.id || item.cmd.id === cmd.id
+    })
+  ) {
+    return
+  }
+  const next = applySessionCommand(snap.session, cmd.type, cmd.at || Date.now(), {
+    slot: cmd.slot,
+    index: cmd.index,
+  })
+  if (next === snap.session) return
+  const published = sessionToSnapshot(next) as LiveSnapshot
+  published.epoch = snap.epoch
+  published.seq = (snap.seq || 0) + 1
+  snap = published
+  lastPaintKey = ''
+  rememberSnap()
+}
+
 function adoptSnap(incoming: LiveSnapshot | null | undefined): boolean {
   if (!incoming || incoming.v !== 1) return false
   incoming = normalizeIncoming(incoming)
@@ -554,10 +583,9 @@ function adoptSnap(incoming: LiveSnapshot | null | undefined): boolean {
     return false
   }
   if (Date.now() < localHoldUntil && snap) {
-    const inRev = incoming.session?.rev ?? 0
-    const curRev = snap.session?.rev ?? 0
-    if (inRev < curRev) return false
-    if (inRev === curRev && incoming.flow !== snap.flow) return false
+    const inAct = incoming.session?.actedAt ?? 0
+    const curAct = snap.session?.actedAt ?? 0
+    if (inAct <= curAct) return false
   }
   if (snap && !snapshotShouldReplace(incoming, snap)) return false
   snap = incoming
@@ -771,8 +799,14 @@ function connectLiveSocket(): void {
         flushLive()
       }
       if (msg.event === 'broadcast' && payload && payload.event === 'live') {
-        const env = payload.payload
+        const env = payload.payload as
+          | { kind?: string; snap?: LiveSnapshot; cmd?: { id?: string; type?: string; slot?: number; index?: number; at?: number } }
+          | undefined
         if (env && env.kind === 'snap' && env.snap && adoptSnap(env.snap)) paint()
+        if (env && env.kind === 'cmd' && env.cmd) {
+          applyIncomingCommand(env.cmd)
+          paint()
+        }
       }
     } catch {
       /* ignore */
@@ -1325,7 +1359,7 @@ async function flushOutbox(): Promise<void> {
     while (outbox.length) {
       const item = outbox[0]
       if (!item) break
-      if (outbox.length > 1 && snap && !snapshotShouldReplace(item.snap, snap)) {
+      if (snap && !snapshotShouldReplace(item.snap, snap)) {
         outbox.shift()
         saveOutbox()
         continue

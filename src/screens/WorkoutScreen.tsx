@@ -16,7 +16,7 @@ import { suggestedWeight } from '../phases'
 import { RestTimer } from '../components/RestTimer'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { afterSetAction } from '../workoutFlow'
-import { publishSnapshot, pullRemoteSnapshot, subscribeCommands, subscribeSnapshot, snapshotIsAhead, getLatestLiveSnapshot, type LiveCommand } from '../live/remote'
+import { publishSnapshot, pullRemoteSnapshot, subscribeCommands, subscribeSnapshot, snapshotIsAhead, getLatestLiveSnapshot, sendCommand, type LiveCommand } from '../live/remote'
 import type { LiveSession } from '../live/sessionEngine'
 import {
   completedSetCount,
@@ -266,6 +266,7 @@ export function WorkoutScreen({
   })
   const pauseWorkoutRef = useRef<() => void>(() => {})
   const pickHoldUntil = useRef(0)
+  const lastActionAt = useRef(0)
 
   const commitLog = useCallback(
     (next: DayLog) => {
@@ -286,11 +287,13 @@ export function WorkoutScreen({
       if (
         localWorking &&
         (cleaned.flow === 'pick' || cleaned.flow === 'idle') &&
-        completedSetCount(logToUse) <= completedSetCount(local)
+        completedSetCount(logToUse) <= completedSetCount(local) &&
+        (incoming.actedAt ?? 0) <= lastActionAt.current
       ) {
         return
       }
       sessionRevRef.current = Math.max(incoming.rev ?? 0, sessionRevRef.current)
+      if ((incoming.actedAt ?? 0) > lastActionAt.current) lastActionAt.current = incoming.actedAt ?? 0
       if (epoch != null) liveEpochRef.current = epoch
       commitLog(logToUse)
       let nextFlow: Flow = cleaned.flow === 'idle' ? 'pick' : cleaned.flow
@@ -338,6 +341,21 @@ export function WorkoutScreen({
 
   function bumpSessionRev() {
     sessionRevRef.current += 1
+    lastActionAt.current = Date.now()
+  }
+
+  function remoteIsAhead(snap: import('../live/remote').LiveSnapshot | null | undefined) {
+    return snapshotIsAhead(
+      snap,
+      sessionRevRef.current,
+      completedSetCount(logRef.current),
+      flowRef.current,
+      {
+        selected: selectedRef.current,
+        actedAt: lastActionAt.current,
+        log: logRef.current ?? undefined,
+      },
+    )
   }
 
   const onBackRef = useRef(onBack)
@@ -464,12 +482,7 @@ export function WorkoutScreen({
       void lockPortrait()
       const remote = getLatestLiveSnapshot()
       if (
-        snapshotIsAhead(
-          remote,
-          sessionRevRef.current,
-          completedSetCount(logRef.current),
-          flowRef.current,
-        )
+        remoteIsAhead(remote)
       ) {
         return
       }
@@ -504,7 +517,7 @@ export function WorkoutScreen({
         Date.now() < pickHoldUntil.current &&
         flowRef.current === 'pick' &&
         (snap.flow === 'ready' || snap.flow === 'active' || snap.flow === 'resting') &&
-        (snap.session?.rev ?? 0) <= sessionRevRef.current
+        (snap.session?.actedAt ?? 0) <= lastActionAt.current
       ) {
         return
       }
@@ -518,12 +531,7 @@ export function WorkoutScreen({
         return
       }
       if (
-        snapshotIsAhead(
-          snap,
-          sessionRevRef.current,
-          completedSetCount(logRef.current),
-          flowRef.current,
-        )
+        remoteIsAhead(snap)
       ) {
         if (snap.dateKey && snap.dateKey !== dateKey) return
         hydrateSession(snap.session!, snap.epoch)
@@ -540,12 +548,7 @@ export function WorkoutScreen({
         if (snap.epoch) liveEpochRef.current = snap.epoch
         if (
           snap.session &&
-          snapshotIsAhead(
-            snap,
-            sessionRevRef.current,
-            completedSetCount(logRef.current),
-            flowRef.current,
-          )
+          remoteIsAhead(snap)
         ) {
           hydrateSession(snap.session, snap.epoch)
         }
@@ -617,6 +620,7 @@ export function WorkoutScreen({
         lastTehtudAt: lastTehtudAt.current,
         planName: plan?.name ?? '',
         rev: sessionRevRef.current,
+        actedAt: lastActionAt.current,
         exercises: liveExercises.map((e) => ({
           id: e.id,
           name: e.name,
@@ -638,12 +642,7 @@ export function WorkoutScreen({
         if (
           snap?.dateKey === dateKey &&
           snap.session &&
-          snapshotIsAhead(
-            snap,
-            sessionRevRef.current,
-            completedSetCount(logRef.current),
-            flowRef.current,
-          )
+          remoteIsAhead(snap)
         ) {
           hydrateSession(snap.session, snap.epoch)
         }
@@ -703,12 +702,7 @@ export function WorkoutScreen({
         if (
           snap?.dateKey === dateKey &&
           snap.session &&
-          snapshotIsAhead(
-            snap,
-            sessionRevRef.current,
-            completedSetCount(logRef.current),
-            flowRef.current,
-          )
+          remoteIsAhead(snap)
         ) {
           hydrateSession(snap.session, snap.epoch)
         }
@@ -720,12 +714,7 @@ export function WorkoutScreen({
       if (cmd.type === 'sync') {
         const remote = getLatestLiveSnapshot()
         if (
-          snapshotIsAhead(
-            remote,
-            sessionRevRef.current,
-            completedSetCount(logRef.current),
-            flowRef.current,
-          )
+          remoteIsAhead(remote)
         ) {
           if (remote?.session) hydrateSession(remote.session, remote.epoch)
           return
@@ -736,12 +725,7 @@ export function WorkoutScreen({
       const remote = getLatestLiveSnapshot()
       if (cmd.rev != null && remote?.session && (remote.session.rev ?? 0) >= cmd.rev) {
         if (
-          snapshotIsAhead(
-            remote,
-            sessionRevRef.current,
-            completedSetCount(logRef.current),
-            flowRef.current,
-          )
+          remoteIsAhead(remote)
         ) {
           hydrateSession(remote.session, remote.epoch)
           return
@@ -813,6 +797,7 @@ export function WorkoutScreen({
     if (!exercise || isExerciseDone(dayLog, exercise.id)) return
     pickHoldUntil.current = Date.now() + 12000
     bumpSessionRev()
+    sendCommand('pick-index', { rev: sessionRevRef.current, index })
     setSelected((prev) => {
       if (prev.includes(index)) return prev.filter((i) => i !== index)
       if (prev.length >= 2) return [prev[1], index]
@@ -954,6 +939,7 @@ export function WorkoutScreen({
       lastTehtudAt: lastTehtudAt.current,
       planName: plan?.name ?? '',
       rev: sessionRevRef.current,
+      actedAt: lastActionAt.current,
       exercises: liveExercises.map((e) => ({
         id: e.id,
         name: e.name,
@@ -1271,7 +1257,7 @@ export function WorkoutScreen({
     onPickIndex: (index: number) => {
       const exercise = liveExercises[index]
       if (!exercise || isExerciseDone(dayLog, exercise.id)) return
-      if (flow !== 'pick') return
+      if (flow === 'sauna') return
       bumpSessionRev()
       setSelected((prev) => {
         const open = prev.filter((i) => {

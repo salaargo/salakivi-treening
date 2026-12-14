@@ -5,6 +5,7 @@ import {
   allExercisesDone,
   applySessionCommand,
   completedSetCount,
+  incomingPickShouldTakeOver,
   sanitizeLiveSession,
   sessionToSnapshot,
   snapshotDateRank,
@@ -82,6 +83,7 @@ export function snapshotIsAhead(
   localRev: number,
   localCompleted: number,
   localFlow?: LiveSnapshot['flow'],
+  local?: { selected?: number[]; actedAt?: number; log?: import('../types').DayLog },
 ): boolean {
   if (!incoming?.session || incoming.session.v !== 2) return false
   const incomingSession = sanitizeLiveSession(incoming.session)
@@ -90,7 +92,17 @@ export function snapshotIsAhead(
     incomingSession.flow === 'pick' &&
     (localFlow === 'ready' || localFlow === 'active' || localFlow === 'resting')
   ) {
-    return false
+    return incomingPickShouldTakeOver(incoming, {
+      flow: localFlow,
+      session: {
+        ...incomingSession,
+        flow: localFlow,
+        selected: local?.selected ?? incomingSession.selected,
+        log: local?.log ?? incomingSession.log,
+        rev: localRev,
+        actedAt: local?.actedAt,
+      },
+    })
   }
   if (
     incomingSession.flow === 'sauna' &&
@@ -114,6 +126,9 @@ export function snapshotIsAhead(
     localFlow === 'pick' &&
     (incomingSession.flow === 'ready' || incomingSession.flow === 'active' || incomingSession.flow === 'resting')
   ) {
+    const localAct = local?.actedAt ?? 0
+    const inAct = incomingSession.actedAt ?? 0
+    if (localAct > inAct + 80) return false
     return inRev > localRev || inSets > localCompleted
   }
   if (inRev > localRev) return true

@@ -238,4 +238,35 @@ describe('kolmas harjutus pärast esimest paari', () => {
     const pick = snapOf(session({ flow: 'pick', selected: [], rev: 11 }, [4, 4, 4, 0]))
     expect(snapshotShouldReplace(pick, working)).toBe(true)
   })
+
+  it('kasutaja viimane harjutusvalik võidab kella vana Starti', () => {
+    const watch = snapOf(session({ flow: 'ready', selected: [2], rev: 11, actedAt: 1000 }, [4, 4, 1, 0]))
+    const phone = snapOf(session({ flow: 'pick', selected: [3], rev: 9, actedAt: 5000 }, [4, 4, 1, 0]))
+    expect(snapshotShouldReplace(phone, watch)).toBe(true)
+    expect(snapshotShouldReplace(watch, phone)).toBe(false)
+  })
+
+  it('kella hilisem valik võidab telefoni varasema valiku', () => {
+    const phone = snapOf(session({ flow: 'pick', selected: [3], rev: 20, actedAt: 1000 }, [4, 4, 1, 0]))
+    const watch = snapOf(session({ flow: 'ready', selected: [2], rev: 12, actedAt: 4000 }, [4, 4, 1, 0]))
+    expect(snapshotShouldReplace(watch, phone)).toBe(true)
+    expect(snapshotShouldReplace(phone, watch)).toBe(false)
+  })
+
+  it('vana republish ei kirjuta uuemat valikut üle, isegi kui at on värskem', () => {
+    const latest = snapOf(session({ flow: 'pick', selected: [3], rev: 12, actedAt: 8000 }, [4, 4, 1, 0]))
+    const stale = snapOf(
+      session({ flow: 'ready', selected: [2], rev: 11, actedAt: 1000 }, [4, 4, 1, 0]),
+      { at: Date.now() + 10_000 },
+    )
+    expect(snapshotShouldReplace(stale, latest)).toBe(false)
+  })
+
+  it('seeria ajal saab telefonist uue harjutuse valida', () => {
+    const active = session({ flow: 'active', selected: [2], rev: 10, actedAt: 1000 }, [4, 4, 1, 0])
+    const next = applySessionCommand(active, 'pick-index', 5000, { index: 3 })
+    expect(next.flow).toBe('pick')
+    expect(next.selected).toEqual([3])
+    expect(next.actedAt).toBe(5000)
+  })
 })

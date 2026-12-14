@@ -67,4 +67,11 @@ describe('STOPP / tagasi ei tohi vanal Start-kuval kinni jääda', () => {
     expect(snapshotIsAhead(pick, 10, 0, 'ready')).toBe(false)
     expect(snapshotIsAhead(pick, 10, 0, 'active')).toBe(false)
   })
+
+  it('hiljem toksatud harjutus võidab kella vana Starti', () => {
+    const pick = sessionToSnapshot(session({ flow: 'pick', selected: [1], rev: 5, actedAt: 9000 }))
+    expect(
+      snapshotIsAhead(pick, 8, 0, 'ready', { selected: [0], actedAt: 1000 }),
+    ).toBe(true)
+  })
 })
