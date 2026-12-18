@@ -1490,6 +1490,13 @@ select:focus {
   touch-action: none;
 }
 
+.btn-tehtud-lg:disabled {
+  opacity: 0.9;
+  cursor: default;
+  background: #d8cc7a;
+  color: #3a320c;
+}
+
 .btn-tehtud-lg.watch-start {
   background: var(--start);
   color: #052e16;

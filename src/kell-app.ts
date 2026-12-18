@@ -83,6 +83,10 @@ function pairFromUrl(): string {
     persistPair(fromQuery)
     return fromQuery
   }
+  return ''
+}
+
+function readStoredPair(): string {
   try {
     const stored = localStorage.getItem(PAIR_KEY) || ''
     if (stored.length >= 6) return stored
@@ -162,6 +166,13 @@ function jwtExpired(token: string): boolean {
   return Boolean(exp && exp < Date.now() + 20000)
 }
 
+function bootAuth(): KellAuth | null {
+  const stored = authFromUrl() ?? readAuth()
+  if (!stored) return null
+  if (jwtExpired(stored.access_token)) return null
+  return stored
+}
+
 function storedSnapIsFresh(value: LiveSnapshot | null): boolean {
   if (!value || value.v !== 1) return false
   if (value.flow === 'idle' || value.flow === 'sauna') return false
@@ -171,8 +182,8 @@ function storedSnapIsFresh(value: LiveSnapshot | null): boolean {
 }
 
 let pinDraft = ''
-let pairCode = pairFromUrl()
-let auth: KellAuth | null = authFromUrl() ?? readAuth()
+let auth: KellAuth | null = bootAuth()
+let pairCode = auth ? pairFromUrl() || readStoredPair() : ''
 let useRpc = false
 let snap: LiveSnapshot | null = null
 let errorText = ''
@@ -350,6 +361,7 @@ function takeAuthFromUnknown(value: unknown): void {
     snap?: LiveSnapshot
     wake?: { dateKey?: string; flow?: string; epoch?: number; seq?: number }
   }
+  let justAuthed = false
   if (rec.a && rec.u) {
     const incomingExp = jwtExpMs(rec.a)
     const currentExp = auth ? jwtExpMs(auth.access_token) : 0
@@ -362,6 +374,7 @@ function takeAuthFromUnknown(value: unknown): void {
         user_id: rec.u,
         email: '',
       })
+      justAuthed = tokenChanged
       if (tokenChanged) reconnectLiveSocket()
       else connectLiveSocket()
     }
@@ -377,8 +390,9 @@ function takeAuthFromUnknown(value: unknown): void {
     }
   }
   const maybeSnap = rec.snap as LiveSnapshot | undefined
-  if (maybeSnap && maybeSnap.v === 1) adoptSnap(maybeSnap)
+  if (maybeSnap && maybeSnap.v === 1 && !snap?.session) adoptSnap(maybeSnap)
   if (rec.payload) takeAuthFromUnknown(rec.payload)
+  if (justAuthed) void pullSnap()
 }
 
 function isLiveFlow(flow?: string): boolean {
@@ -595,11 +609,11 @@ function adoptSnap(incoming: LiveSnapshot | null | undefined): boolean {
   return true
 }
 
-if (!snap) {
+if (auth && !snap) {
   const storedBoot = readStoredSnap()
   if (storedSnapIsFresh(storedBoot)) snap = storedBoot
 }
-outbox = readOutbox()
+outbox = auth ? readOutbox() : []
 
 function connectPairSocket(): void {
   if (!pairCode || !SUPABASE_URL || !ANON_KEY) return
@@ -846,8 +860,7 @@ function connectRelay(): void {
   if (!pairCode) return
   if (relayEs && relayEs.readyState !== EventSource.CLOSED) return
   try {
-    const since = auth ? '' : '?since=30m'
-    relayEs = new EventSource('https://ntfy.sh/skw-' + pairCode + '/sse' + since)
+    relayEs = new EventSource('https://ntfy.sh/skw-' + pairCode + '/sse?since=10s')
   } catch {
     return
   }
@@ -883,7 +896,7 @@ function ingestNtfyBody(text: string): void {
 async function pullViaRelayFetch(): Promise<void> {
   if (!pairCode) return
   try {
-    const polled = await fetch('https://ntfy.sh/skw-' + pairCode + '/json?poll=1&since=30m')
+    const polled = await fetch('https://ntfy.sh/skw-' + pairCode + '/json?poll=1&since=2m')
     if (polled.ok) ingestNtfyBody(await polled.text())
     if (auth) return
   } catch {
@@ -894,7 +907,7 @@ async function pullViaRelayFetch(): Promise<void> {
     ac.abort()
   }, 2800)
   try {
-    const res = await fetch('https://ntfy.sh/skw-' + pairCode + '/json?since=30m', { signal: ac.signal })
+    const res = await fetch('https://ntfy.sh/skw-' + pairCode + '/json?since=2m', { signal: ac.signal })
     if (!res.ok || !res.body) return
     const reader = res.body.getReader()
     const dec = new TextDecoder()
@@ -1184,11 +1197,23 @@ function acceptPin(code: string): void {
   pinDraft = code
   pairWaitFrom = Date.now()
   errorText = ''
+  snap = null
+  outbox = []
+  lastPaintKey = ''
+  localHoldUntil = 0
+  try {
+    localStorage.removeItem(SNAP_STORE)
+  } catch {
+    /* ignore */
+  }
+  saveOutbox()
   updatePinFace()
   const sub = document.getElementById('kell-sub')
   if (sub) sub.textContent = 'Ühendame telefoniga…'
   connectRelay()
+  connectPairSocket()
   void pullViaRelayFetch()
+  void pullViaRpc()
   void loop()
 }
 

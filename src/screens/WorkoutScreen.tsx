@@ -267,6 +267,7 @@ export function WorkoutScreen({
   const pauseWorkoutRef = useRef<() => void>(() => {})
   const pickHoldUntil = useRef(0)
   const lastActionAt = useRef(0)
+  const ignoreLeaveUntil = useRef(0)
 
   const commitLog = useCallback(
     (next: DayLog) => {
@@ -364,6 +365,10 @@ export function WorkoutScreen({
   useEffect(() => {
     window.history.pushState({ salakiviWorkout: dateKey }, '')
     const onPop = () => {
+      if (Date.now() < ignoreLeaveUntil.current) {
+        window.history.pushState({ salakiviWorkout: dateKey }, '')
+        return
+      }
       pauseWorkoutRef.current()
       onBackRef.current()
     }
@@ -372,6 +377,7 @@ export function WorkoutScreen({
   }, [dateKey])
 
   function handleLeave() {
+    if (Date.now() < ignoreLeaveUntil.current) return
     pauseWorkoutRef.current()
     if (
       window.history.state &&
@@ -1053,6 +1059,7 @@ export function WorkoutScreen({
   }
 
   function handleTehtud() {
+    ignoreLeaveUntil.current = Date.now() + 700
     if (!currentEx || !currentSet) {
       bumpSessionRev()
       const stillOpen = openSelectedFromLog().filter((index) => index !== currentExIndex)
@@ -1464,9 +1471,6 @@ export function WorkoutScreen({
         )}
 
         <div className="tehtud-dock">
-          <button type="button" className="btn btn-secondary full btn-exit-workout" onClick={handleLeave}>
-            Tagasi nädalasse
-          </button>
           {onGoSettings && (placeholder || needsNames || isGenericStarterPlan(plan)) && (
             <button type="button" className="btn btn-primary full" onClick={() => onGoSettings(plan.id)}>
               Ava seaded
@@ -1666,9 +1670,6 @@ export function WorkoutScreen({
       )}
 
       <div className="tehtud-dock">
-        <button type="button" className="btn btn-secondary full btn-exit-workout" onClick={handleLeave}>
-          Tagasi nädalasse
-        </button>
         {flow === 'ready' && (
           <button
             type="button"
@@ -1693,6 +1694,11 @@ export function WorkoutScreen({
             onClick={(e) => e.preventDefault()}
           >
             Tehtud
+          </button>
+        )}
+        {flow === 'resting' && (
+          <button type="button" className="btn btn-tehtud-lg" disabled>
+            Paus
           </button>
         )}
       </div>
