@@ -59,80 +59,28 @@ function watchKindParam(): 'apple' | 'galaxy' {
   return looksRoundWatch() ? 'galaxy' : 'apple'
 }
 
-function persistPair(code: string): void {
+function persistPair(): void {
+  stripPairFromUrl()
   try {
-    localStorage.setItem(PAIR_KEY, code)
-  } catch {
-    /* ignore */
-  }
-  try {
-    history.replaceState(
-      null,
-      '',
-      location.pathname + '?kell=' + watchKindParam() + '&p=' + encodeURIComponent(code),
-    )
+    localStorage.removeItem(PAIR_KEY)
+    localStorage.removeItem(AUTH_KEY)
   } catch {
     /* ignore */
   }
 }
 
-function pairFromUrl(): string {
-  const params = searchParams()
-  const fromQuery = params.get('p') || ''
-  if (fromQuery.length >= 6) {
-    persistPair(fromQuery)
-    return fromQuery
-  }
-  return ''
-}
-
-function readStoredPair(): string {
+function stripPairFromUrl(): void {
   try {
-    const stored = localStorage.getItem(PAIR_KEY) || ''
-    if (stored.length >= 6) return stored
+    history.replaceState(null, '', location.pathname + '?kell=' + watchKindParam())
   } catch {
     /* ignore */
-  }
-  return ''
-}
-
-function authFromUrl(): KellAuth | null {
-  const params = searchParams()
-  const access = params.get('a')
-  const userId = params.get('u')
-  const refresh = params.get('r') || ''
-  if (!access || !userId) return null
-  const next: KellAuth = {
-    access_token: access,
-    refresh_token: refresh,
-    user_id: userId,
-    email: '',
-  }
-  try {
-    localStorage.setItem(AUTH_KEY, JSON.stringify(next))
-  } catch {
-    /* ignore */
-  }
-  return next
-}
-
-function readAuth(): KellAuth | null {
-  try {
-    const raw = localStorage.getItem(AUTH_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as KellAuth
-    if (parsed && parsed.access_token && parsed.user_id) return parsed
-    return null
-  } catch {
-    return null
   }
 }
 
 function saveAuth(next: KellAuth | null): void {
   auth = next
   try {
-    if (next) localStorage.setItem(AUTH_KEY, JSON.stringify(next))
-    else localStorage.removeItem(AUTH_KEY)
+    localStorage.removeItem(AUTH_KEY)
   } catch {
     /* ignore */
   }
@@ -166,24 +114,10 @@ function jwtExpired(token: string): boolean {
   return Boolean(exp && exp < Date.now() + 20000)
 }
 
-function bootAuth(): KellAuth | null {
-  const stored = authFromUrl() ?? readAuth()
-  if (!stored) return null
-  if (jwtExpired(stored.access_token)) return null
-  return stored
-}
-
-function storedSnapIsFresh(value: LiveSnapshot | null): boolean {
-  if (!value || value.v !== 1) return false
-  if (value.flow === 'idle' || value.flow === 'sauna') return false
-  if (value.dateKey && value.dateKey !== localDateKey()) return false
-  if (value.at && Date.now() - value.at > 18 * 3600 * 1000) return false
-  return isLiveFlow(value.flow)
-}
-
 let pinDraft = ''
-let auth: KellAuth | null = bootAuth()
-let pairCode = auth ? pairFromUrl() || readStoredPair() : ''
+let pinTyped = false
+let auth: KellAuth | null = null
+let pairCode = ''
 let useRpc = false
 let snap: LiveSnapshot | null = null
 let errorText = ''
@@ -246,16 +180,6 @@ async function api(path: string, init: RequestInit, token?: string): Promise<Res
   })
 }
 
-function readOutbox(): OutboxItem[] {
-  try {
-    const raw = localStorage.getItem(OUTBOX_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as OutboxItem[]
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
 
 function saveOutbox(): void {
   try {
@@ -352,6 +276,7 @@ function liveFromState(state: unknown): LiveSnapshot | null {
 }
 
 function takeAuthFromUnknown(value: unknown): void {
+  if (!pinTyped) return
   if (!value || typeof value !== 'object') return
   const rec = value as {
     a?: string
@@ -403,16 +328,6 @@ function isStoppedFlow(flow?: string): boolean {
   return !flow || flow === 'idle' || flow === 'sauna'
 }
 
-function readStoredSnap(): LiveSnapshot | null {
-  try {
-    const raw = localStorage.getItem(SNAP_STORE)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as LiveSnapshot
-    return parsed && parsed.v === 1 ? parsed : null
-  } catch {
-    return null
-  }
-}
 
 function rememberSnap(): void {
   if (!snap || snap.v !== 1) return
@@ -609,14 +524,10 @@ function adoptSnap(incoming: LiveSnapshot | null | undefined): boolean {
   return true
 }
 
-if (auth && !snap) {
-  const storedBoot = readStoredSnap()
-  if (storedSnapIsFresh(storedBoot)) snap = storedBoot
-}
-outbox = auth ? readOutbox() : []
+outbox = []
 
 function connectPairSocket(): void {
-  if (!pairCode || !SUPABASE_URL || !ANON_KEY) return
+  if (!pinTyped || !pairCode || !SUPABASE_URL || !ANON_KEY) return
   if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return
   const host = SUPABASE_URL.replace(/^https:/, 'wss:')
   const url = host + '/realtime/v1/websocket?apikey=' + encodeURIComponent(ANON_KEY) + '&vsn=1.0.0'
@@ -857,7 +768,7 @@ function closeRelay(): void {
 }
 
 function connectRelay(): void {
-  if (!pairCode) return
+  if (!pinTyped || !pairCode) return
   if (relayEs && relayEs.readyState !== EventSource.CLOSED) return
   try {
     relayEs = new EventSource('https://ntfy.sh/skw-' + pairCode + '/sse?since=10s')
@@ -894,7 +805,7 @@ function ingestNtfyBody(text: string): void {
 }
 
 async function pullViaRelayFetch(): Promise<void> {
-  if (!pairCode) return
+  if (!pinTyped || !pairCode) return
   try {
     const polled = await fetch('https://ntfy.sh/skw-' + pairCode + '/json?poll=1&since=2m')
     if (polled.ok) ingestNtfyBody(await polled.text())
@@ -936,7 +847,7 @@ async function pullViaRelayFetch(): Promise<void> {
 }
 
 async function pullViaRpc(): Promise<boolean> {
-  if (!pairCode) return false
+  if (!pinTyped || !pairCode) return false
   const res = await api('/rest/v1/rpc/watch_pull', {
     method: 'POST',
     body: JSON.stringify({ pair: pairCode }),
@@ -963,6 +874,7 @@ async function pullViaRpc(): Promise<boolean> {
 }
 
 async function pullSnap(): Promise<void> {
+  if (!pinTyped) return
   if (auth) await ensureFreshAuth()
   if (pairCode) {
     connectRelay()
@@ -1172,15 +1084,19 @@ function resetPairing(keepPin: boolean): void {
     /* ignore */
   }
   if (!keepPin) {
+    pinTyped = false
     pairCode = ''
     pinDraft = ''
     pairWaitFrom = 0
+    useRpc = false
     try {
       localStorage.removeItem(PAIR_KEY)
+      localStorage.removeItem(AUTH_KEY)
     } catch {
       /* ignore */
     }
   } else {
+    pinTyped = true
     pairWaitFrom = Date.now()
     connectRelay()
     connectPairSocket()
@@ -1192,8 +1108,9 @@ function resetPairing(keepPin: boolean): void {
 
 function acceptPin(code: string): void {
   if (!/^\d{6}$/.test(code)) return
+  pinTyped = true
   pairCode = code
-  persistPair(code)
+  persistPair()
   pinDraft = code
   pairWaitFrom = Date.now()
   errorText = ''
@@ -1239,9 +1156,13 @@ function onAppPointer(ev: Event): void {
     if (key === 'C') {
       pinDraft = pinDraft.slice(0, -1)
       if (pinDraft.length < 6) {
+        pinTyped = false
         pairCode = ''
         pairWaitFrom = 0
+        useRpc = false
         errorText = ''
+        clearAuth()
+        closeRelay()
         const sub = document.getElementById('kell-sub')
         if (sub) sub.textContent = 'Toksa telefonis nähtav 6-kohaline kood.'
       }
@@ -1305,7 +1226,7 @@ function updatePinFace(): void {
 }
 
 function needsPinPad(): boolean {
-  return !auth && !useRpc
+  return !pinTyped || (!auth && !useRpc)
 }
 
 function paintPinPad(root: HTMLElement): void {
@@ -1684,9 +1605,9 @@ function applyWatchFaceClass(): void {
   const galaxy = watchKindParam() === 'galaxy'
   document.documentElement.classList.toggle('round-face', galaxy)
   document.documentElement.classList.toggle('square-face', !galaxy)
-  if (galaxy && /(kell|gk|g2)\.html$/i.test(location.pathname)) {
+  if (galaxy && /(kell|gk|g2|g3)\.html$/i.test(location.pathname)) {
     try {
-      location.replace(location.pathname.replace(/(kell|gk|g2)\.html$/i, 'g3.html') + location.search + location.hash)
+      location.replace(location.pathname.replace(/(kell|gk|g2|g3)\.html$/i, 'g4.html') + location.search + location.hash)
     } catch {
       /* ignore */
     }
@@ -1694,14 +1615,8 @@ function applyWatchFaceClass(): void {
 }
 
 applyWatchFaceClass()
+persistPair()
 bindApp()
-if (pairCode) {
-  connectRelay()
-  connectPairSocket()
-  void pullViaRelayFetch()
-}
-if (auth) connectLiveSocket()
-if (isLiveFlow(snap ? snap.flow : 'idle')) ensureKeepAlive()
 paint()
 void flushOutbox()
 void loop()

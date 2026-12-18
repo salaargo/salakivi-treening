@@ -51,7 +51,9 @@ function kellPlugin(mode: string): Plugin {
           urlPath === '/g2.html' ||
           urlPath === '/g2.html/' ||
           urlPath === '/g3.html' ||
-          urlPath === '/g3.html/'
+          urlPath === '/g3.html/' ||
+          urlPath === '/g4.html' ||
+          urlPath === '/g4.html/'
         ) {
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.setHeader('Cache-Control', 'no-store')
@@ -77,10 +79,13 @@ function kellPlugin(mode: string): Plugin {
       const dist = path.resolve('dist')
       fs.mkdirSync(dist, { recursive: true })
       const html = template()
+      const toG4 =
+        '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=g4.html"><script>location.replace("g4.html"+location.search+location.hash)</script>'
       fs.writeFileSync(path.join(dist, 'kell.html'), html)
-      fs.writeFileSync(path.join(dist, 'gk.html'), html)
-      fs.writeFileSync(path.join(dist, 'g2.html'), html)
-      fs.writeFileSync(path.join(dist, 'g3.html'), html)
+      fs.writeFileSync(path.join(dist, 'gk.html'), toG4)
+      fs.writeFileSync(path.join(dist, 'g2.html'), toG4)
+      fs.writeFileSync(path.join(dist, 'g3.html'), toG4)
+      fs.writeFileSync(path.join(dist, 'g4.html'), html)
       fs.writeFileSync(path.join(dist, 'kell.js'), Buffer.from(bundleKell(env, true)))
     },
   }
